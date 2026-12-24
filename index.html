@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 1)</title>
+    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 3)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -591,7 +591,7 @@
             <div style="text-align:center;">
                 <img src="icon.png" alt="الصعود للقمة" style="width:78px;height:78px;border-radius:18px;border:2px solid #fbbf24;margin-bottom:0.75rem;box-shadow:0 6px 20px rgba(251,191,36,0.35);">
                 <h1 style="font-size:1.6rem;font-weight:900;color:#fff;">مرحباً بك في برنامج الصعود للقمة</h1>
-                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 1</p>
+                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 3</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -714,9 +714,6 @@
             <li class="nav-item" data-tab="excellence-rules" data-roles="admin" onclick="switchTab('excellence-rules')">
                 <i class="fas fa-sliders-h" style="color:#38bdf8;"></i> <span>قواعد التميز</span>
             </li>
-            <li class="nav-item" data-tab="reports" data-roles="admin" onclick="switchTab('reports')">
-                <i class="fas fa-file-alt"></i> <span>الكشوف والشهادات</span>
-            </li>
             <li class="nav-item" data-tab="archive" data-roles="admin" onclick="switchTab('archive')">
                 <i class="fas fa-archive" style="color:#fde68a;"></i> <span>الأرشيف</span>
             </li>
@@ -742,7 +739,7 @@
         <div class="sidebar-footer">
             <span style="display:inline-flex;align-items:center;gap:5px;font-weight:800;">
                 <i class="fas fa-code-branch" style="color:#fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 1 (v1)</span>
+                <span id="sidebar-app-version">الإصدار 3 (v3)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background:rgba(255,255,255,0.14);color:#fff;border:1px solid rgba(251,191,36,0.4);border-radius:6px;padding:3px 8px;font-size:0.74rem;font-weight:700;cursor:pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -859,7 +856,10 @@
                 <div class="card">
                     <div class="card-title">
                         <span><i class="fas fa-crown" style="color:#d97706;"></i> أوائل فرسان التميز في المدرسة</span>
-                        <button type="button" class="btn btn-sm btn-gold-sm" onclick="switchTab('excellence-screen')"><i class="fas fa-expand"></i> عرض شاشة التميز الكاملة (20 طالب)</button>
+                        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                            <button type="button" class="btn btn-sm btn-success" onclick="sendTop30CongratsWhatsApp()"><i class="fab fa-whatsapp"></i> إرسال رسالة تهنئة لأول 30 طالب</button>
+                            <button type="button" class="btn btn-sm btn-gold-sm" onclick="switchTab('excellence-screen')"><i class="fas fa-expand"></i> عرض شاشة التميز الكاملة (20 طالب)</button>
+                        </div>
                     </div>
                     <div class="table-responsive">
                         <table>
@@ -1101,8 +1101,9 @@
                         <select id="pts-class-filter" class="form-control" style="min-width:140px;" onchange="renderPointsTab()">
                             <option value="all">جميع الفصول</option>
                         </select>
-                        <button type="button" class="btn btn-sm btn-outline" onclick="selectTopPointsStudents(5)"><i class="fas fa-medal"></i> تحديد الـ 5 الأوائل</button>
-                        <button type="button" class="btn btn-sm btn-success" onclick="sendSelectedCertificatesWhatsApp()"><i class="fab fa-whatsapp"></i> إرسال شهادات PDF للمحددين</button>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="selectTopPointsStudents(30)"><i class="fas fa-medal"></i> تحديد أول 30 طالب</button>
+                        <button type="button" class="btn btn-sm btn-success" onclick="sendTop30CongratsWhatsApp()"><i class="fab fa-whatsapp"></i> إرسال تهنئة لأول 30 طالب</button>
+                        <button type="button" class="btn btn-sm btn-gold-sm" onclick="sendSelectedCongratsWhatsApp()"><i class="fab fa-whatsapp"></i> تهنئة المحددين</button>
                         <button type="button" class="btn btn-sm btn-outline" onclick="openTabPrintPreview('points')"><i class="fas fa-print"></i> معاينة وطباعة</button>
                         <span id="pts-total-summary-badge" class="badge badge-gold">الصافي: 0</span>
                     </div>
@@ -1133,7 +1134,7 @@
                                     <th>سلبي (-)</th>
                                     <th>المجموع الصافي</th>
                                     <th>رصد سريع للتاريخ المحدد (إيجابي / سلبي)</th>
-                                    <th style="text-align:center;">شهادة / سجل</th>
+                                    <th style="text-align:center;">تهنئة / سجل</th>
                                 </tr>
                             </thead>
                             <tbody id="pts-students-tbody"></tbody>
@@ -1245,50 +1246,7 @@
             </section>
 
             <!-- ========================================================== -->
-            <!-- 7. الكشوف والشهادات                                        -->
-            <!-- ========================================================== -->
-            <section id="tab-reports" class="tab-section">
-                <div class="page-title">
-                    <h1><i class="fas fa-file-alt"></i> الكشوف والتقارير وشهادات الصعود للقمة</h1>
-                </div>
-                <div class="card">
-                    <div class="form-grid" style="grid-template-columns:repeat(3,1fr);">
-                        <div class="form-group"><label>الصف / الفصل:</label><select id="rep-class-select" class="form-control"></select></div>
-                        <div class="form-group"><label>من تاريخ:</label><input type="date" id="rep-from-date" class="form-control"></div>
-                        <div class="form-group"><label>إلى تاريخ:</label><input type="date" id="rep-to-date" class="form-control"></div>
-                    </div>
-                    <div class="grid-3" style="margin-top:1rem;">
-                        <div class="card" style="margin-bottom:0;text-align:center;border-top:3px solid var(--primary);">
-                            <i class="fas fa-trophy fa-2x" style="color:var(--primary);margin-bottom:0.5rem;"></i>
-                            <h3 style="margin-bottom:0.35rem;">كشف التميز والترتيب</h3>
-                            <p style="font-size:0.83rem;color:var(--text-muted);margin-bottom:0.8rem;">ترتيب الطلاب بالنقاط الإيجابية والسلبية والصافي.</p>
-                            <div style="display:flex;gap:0.4rem;justify-content:center;">
-                                <button type="button" class="btn btn-sm btn-primary" onclick="exportReport('ranking', 'preview')"><i class="fas fa-print"></i> معاينة وطباعة</button>
-                                <button type="button" class="btn btn-sm btn-outline" onclick="exportReport('ranking', 'word')">Word</button>
-                                <button type="button" class="btn btn-sm btn-success" onclick="exportReport('ranking', 'excel')">إكسل</button>
-                            </div>
-                        </div>
-                        <div class="card" style="margin-bottom:0;text-align:center;border-top:3px solid var(--gold-bright);">
-                            <i class="fas fa-list-alt fa-2x" style="color:var(--gold-bright);margin-bottom:0.5rem;"></i>
-                            <h3 style="margin-bottom:0.35rem;">سجل حركات التقييم التفصيلي</h3>
-                            <p style="font-size:0.83rem;color:var(--text-muted);margin-bottom:0.8rem;">تقرير بكافة النقاط الإيجابية والسلبية وتواريخها.</p>
-                            <div style="display:flex;gap:0.4rem;justify-content:center;">
-                                <button type="button" class="btn btn-sm btn-gold-sm" onclick="exportReport('movements', 'preview')"><i class="fas fa-print"></i> معاينة وطباعة</button>
-                                <button type="button" class="btn btn-sm btn-success" onclick="exportReport('movements', 'excel')">إكسل</button>
-                            </div>
-                        </div>
-                        <div class="card" style="margin-bottom:0;text-align:center;border-top:3px solid #059669;">
-                            <i class="fas fa-certificate fa-2x" style="color:#059669;margin-bottom:0.5rem;"></i>
-                            <h3 style="margin-bottom:0.35rem;">شهادات فرسان القمة</h3>
-                            <p style="font-size:0.83rem;color:var(--text-muted);margin-bottom:0.8rem;">معاينة وطباعة شهادات تفوق مزخرفة لأوائل المدرسة أو الفصل.</p>
-                            <button type="button" class="btn btn-sm btn-success" onclick="exportReport('certificates', 'preview')"><i class="fas fa-award"></i> معاينة وطباعة الشهادات</button>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ========================================================== -->
-            <!-- 8. الأرشيف السنوي                                          -->
+            <!-- 7. الأرشيف السنوي                                          -->
             <!-- ========================================================== -->
             <section id="tab-archive" class="tab-section">
                 <div class="page-title">
@@ -1450,10 +1408,10 @@
                         <button type="button" class="btn btn-primary" onclick="saveCenterSettings()"><i class="fas fa-save"></i> حفظ بيانات المدرسة</button>
                     </div>
 
-                    <!-- ربط الواتساب (لإرسال الروابط والشهادات — بدون شارة في الهيدر) -->
+                    <!-- ربط الواتساب (لإرسال الروابط ورسائل التهنئة — بدون شارة في الهيدر) -->
                     <div class="card">
                         <div class="card-title">
-                            <span><i class="fab fa-whatsapp" style="color:#25d366;"></i> ربط واتساب المدرسة لإرسال الروابط والشهادات</span>
+                            <span><i class="fab fa-whatsapp" style="color:#25d366;"></i> ربط واتساب المدرسة لإرسال الروابط ورسائل التهنئة</span>
                             <span id="wa-connection-indicator" class="badge badge-danger">غير متصل</span>
                         </div>
                         <div id="wa-qr-container" class="qr-box">
@@ -1473,7 +1431,7 @@
                         <div id="wa-connected-container" class="qr-box" style="display:none;background:#f0fdf4;border-color:#86efac;">
                             <i class="fab fa-whatsapp fa-3x" style="color:#16a34a;margin-bottom:0.5rem;"></i>
                             <h3 style="color:#15803d;margin-bottom:0.3rem;">واتساب المدرسة جاهز للإرسال</h3>
-                            <p style="font-size:0.83rem;color:#166534;margin-bottom:0.8rem;">يمكنك الآن إرسال تطبيق المعلمين وتطبيق أولياء الأمور وشهادات التميز PDF.</p>
+                            <p style="font-size:0.83rem;color:#166534;margin-bottom:0.8rem;">يمكنك الآن إرسال تطبيق المعلمين وتطبيق أولياء الأمور ورسائل التهنئة لأولياء أمور أوائل التميز.</p>
                             <div style="display:flex;gap:0.5rem;">
                                 <button type="button" class="btn btn-sm btn-danger" onclick="triggerLogoutWhatsApp()">إلغاء الربط</button>
                                 <button type="button" class="btn btn-sm btn-outline" onclick="triggerShowWhatsAppWindow()">عرض المحادثات</button>
@@ -1504,9 +1462,9 @@
                     <div class="card" style="border-right:4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color:#0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 1 (v1)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 3 (v3)</span>
                         </div>
-                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 1 (v1)</div>
+                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 3 (v3)</div>
                         <div id="updater-settings-progress-wrap" style="display:none;margin-bottom:0.8rem;">
                             <div style="display:flex;justify-content:space-between;font-size:0.8rem;font-weight:700;color:#0369a1;margin-bottom:0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -1838,10 +1796,10 @@
         </div>
     </div>
 
-    <!-- نافذة تقدم إرسال شهادات PDF -->
+    <!-- نافذة تقدم الإرسال الجماعي عبر الواتساب -->
     <div id="modal-cert-progress" class="modal-backdrop">
         <div class="modal-box" style="max-width:520px;">
-            <div class="modal-header"><h3><i class="fas fa-award"></i> إرسال شهادات PDF عبر الواتساب</h3><button type="button" class="modal-close" onclick="closeModal('modal-cert-progress')">✕</button></div>
+            <div class="modal-header"><h3><i class="fab fa-whatsapp"></i> تقدم الإرسال عبر الواتساب</h3><button type="button" class="modal-close" onclick="closeModal('modal-cert-progress')">✕</button></div>
             <div class="modal-body">
                 <p id="cert-progress-summary" style="font-weight:800;color:var(--secondary);margin-bottom:0.75rem;"></p>
                 <div style="width:100%;height:12px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin-bottom:0.85rem;">
@@ -1865,25 +1823,18 @@
         </div>
     </div>
 
-    <!-- نافذة معاينة رسالة الواتساب والشهادة قبل الإرسال -->
+    <!-- نافذة معاينة رسالة الواتساب قبل الإرسال -->
     <div id="modal-wa-preview" class="modal-backdrop" style="z-index:9700;">
-        <div class="modal-box" style="max-width:900px;width:94vw;max-height:92vh;">
+        <div class="modal-box" style="max-width:760px;width:94vw;max-height:90vh;">
             <div class="modal-header" style="background:linear-gradient(135deg,#15803d,#16a34a);">
                 <h3 id="wa-preview-title"><i class="fab fa-whatsapp"></i> معاينة الرسالة قبل الإرسال</h3>
                 <button type="button" class="modal-close" onclick="closeModal('modal-wa-preview')">✕</button>
             </div>
             <div class="modal-body">
                 <div id="wa-preview-recipients-bar" style="background:#f0fdf4;border:1px solid #86efac;border-radius:0.75rem;padding:0.7rem 0.95rem;margin-bottom:0.85rem;font-size:0.88rem;color:#065f46;font-weight:700;"></div>
-                <div class="form-group" style="margin-bottom:0.85rem;">
+                <div class="form-group" style="margin-bottom:0.5rem;">
                     <label>نص رسالة الواتساب (يمكنك التعديل عليه قبل الإرسال):</label>
-                    <textarea id="wa-preview-message" class="form-control" rows="5" style="line-height:1.7;"></textarea>
-                </div>
-                <div id="wa-preview-cert-wrap" style="display:none;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem;">
-                        <label style="font-size:0.86rem;font-weight:800;color:var(--secondary);"><i class="fas fa-certificate" style="color:var(--gold-bright);"></i> معاينة الشهادة المرفقة (PDF):</label>
-                        <button type="button" class="btn btn-sm btn-outline" onclick="printWaPreviewCert()"><i class="fas fa-print"></i> طباعة الشهادة</button>
-                    </div>
-                    <iframe id="wa-preview-cert-iframe" style="width:100%;height:340px;border:1.5px solid #cbd5e1;border-radius:10px;background:#fff;"></iframe>
+                    <textarea id="wa-preview-message" class="form-control" rows="8" style="line-height:1.8;"></textarea>
                 </div>
             </div>
             <div class="modal-footer">

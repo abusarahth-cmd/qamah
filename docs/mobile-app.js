@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * Qamah Mobile PWA v1 — تطبيق الصعود للقمة للمعلمين ومنسوبي المدرسة وأولياء الأمور
+ * Qamah Mobile PWA v3 — تطبيق الصعود للقمة للمعلمين ومنسوبي المدرسة وأولياء الأمور
  * - للموظفين (معلم، وكيل، موجه، رائد نشاط، مدير):
  *   * يرى فقط الصفوف والفصول المسندة له
  *   * يتقيد باليوم الحالي فقط (لا يستطيع الرجوع ليوم سابق ولا يوم قادم)
@@ -14,7 +14,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 1 (v1)';
+  const APP_VERSION_LABEL = 'الإصدار 3 (v3)';
   const SESSION_KEY = 'qamah_mobile_session_v1';
   const SAVED_CREDS_KEY = 'qamah_mobile_saved_creds_v1';
   const PENDING_KEY = 'qamah_mobile_pending_v1';

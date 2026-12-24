@@ -274,7 +274,7 @@ begin
     from jsonb_array_elements(coalesce(p_staff, '[]'::jsonb)) as x
     where coalesce(x->>'id','') <> '';
 
-    -- تحديث الطلاب
+    -- تحديث الطلاب وحذف سجلات النقاط للطلاب المحذوفين
     delete from public.qmh_students where center_code = v_code;
     insert into public.qmh_students (center_code, id, name, national_id, grade, class_name, class_id, guardian_phone, notes, active, updated_at)
     select v_code, x->>'id', coalesce(x->>'name',''), coalesce(x->>'nationalId',''),
@@ -283,6 +283,10 @@ begin
            coalesce((x->>'active')::boolean, true), v_now
     from jsonb_array_elements(coalesce(p_students, '[]'::jsonb)) as x
     where coalesce(x->>'id','') <> '';
+
+    delete from public.qmh_point_logs
+    where center_code = v_code
+      and student_id not in (select id from public.qmh_students where center_code = v_code);
   end if;
 
   -- دمج سجلات نقاط التميز (الأحدث يفوز لدعم التعديل والحذف من المشرف العام)

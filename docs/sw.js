@@ -1,8 +1,8 @@
-const CACHE_NAME = 'qamah-pwa-v1';
+const CACHE_NAME = 'qamah-pwa-v3';
 const ASSETS = [
   './',
   './index.html',
-  './mobile-app.js?v=1',
+  './mobile-app.js?v=3',
   './mobile-app.js',
   './manifest.json',
   './icon.png'
