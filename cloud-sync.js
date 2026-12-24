@@ -325,7 +325,7 @@
           state.pointCriteria = result.centerMeta.pointCriteria;
         }
         if (result.centerMeta.guardianAccounts && typeof result.centerMeta.guardianAccounts === 'object') {
-          state.guardianAccounts = Object.assign({}, state.guardianAccounts || {}, result.centerMeta.guardianAccounts);
+          state.guardianAccounts = Object.assign({}, result.centerMeta.guardianAccounts);
         }
         if (Array.isArray(result.classes)) state.circles = result.classes;
         if (Array.isArray(result.staff)) {
@@ -345,8 +345,9 @@
 
     if (Array.isArray(result.pointLogs)) {
       const effectiveCleared = (result.centerMeta && result.centerMeta.clearedAt) || clearedAt;
+      const filteredLocalPts = (state.pointLogs || []).filter((p) => !isBeforeClearCutoff(p && (p.updatedAt || p.createdAt), effectiveCleared.all, effectiveCleared.pointLogs));
       const filteredRemotePts = result.pointLogs.filter((p) => !isBeforeClearCutoff(p && (p.updatedAt || p.createdAt), effectiveCleared.all, effectiveCleared.pointLogs));
-      state.pointLogs = mergeByIdWithTimestamp(state.pointLogs, filteredRemotePts, 'id');
+      state.pointLogs = mergeByIdWithTimestamp(filteredLocalPts, filteredRemotePts, 'id');
     }
 
     const nowIso = result.serverTime || new Date().toISOString();

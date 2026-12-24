@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * Qamah Engine v4 — المحرك الشامل لبرنامج الصعود للقمة للتميز الطلابي للمدارس
+ * Qamah Engine v5 — المحرك الشامل لبرنامج الصعود للقمة للتميز الطلابي للمدارس
  * - استيراد طلاب متوافق مع نظام نور (الاسم، الهوية، الصف، الفصل، جوال ولي الأمر)
  * - إدارة المعلمين والمنسوبين (معلم، وكيل، موجه، رائد نشاط، مدير) وإسناد متعدد للصفوف والفصول
  * - قواعد التميز الإيجابية (+) والسلبية (-) مع صلاحية الظهور (الجميع / الإدارة والتوجيه)
@@ -1006,9 +1006,11 @@
               <td><span class="badge badge-success">+${r.stats.positive}</span></td>
               <td><span class="badge badge-danger">${r.stats.negative}</span></td>
               <td><span class="badge badge-gold" style="font-size:0.86rem;">${r.stats.net} نقطة</span></td>
-              <td style="text-align:center;white-space:nowrap;">
-                <button type="button" class="btn btn-sm btn-outline" onclick="openStudentFullReport('${r.student.id}')" title="عرض التقرير الكامل وتعديل النقاط"><i class="fas fa-file-invoice"></i> التقرير</button>
-                <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCongratsWhatsApp('${r.student.id}', ${i + 1})"><i class="fab fa-whatsapp"></i> تهنئة ولي الأمر</button>
+              <td style="text-align:center;">
+                <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;">
+                  <button type="button" class="btn btn-sm btn-outline" onclick="openStudentFullReport('${r.student.id}')" title="عرض التقرير الكامل وتعديل النقاط"><i class="fas fa-file-invoice"></i> التقرير</button>
+                  <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCongratsWhatsApp('${r.student.id}', ${i + 1})"><i class="fab fa-whatsapp"></i> تهنئة</button>
+                </div>
               </td>
             </tr>`;
         }).join('');
@@ -1282,12 +1284,14 @@
                 ${acc ? `<span class="badge badge-purple" style="margin-top:2px;font-size:0.7rem;">رمز ولي الأمر: ${escapeHtml(acc.pin)}${sibs > 1 ? ` (${sibs} أبناء)` : ''}</span>` : ''}
               </td>
               <td><span class="badge badge-gold" style="font-size:0.86rem;cursor:pointer;" onclick="openStudentFullReport('${s.id}')" title="عرض تفاصيل النقاط">${st.net} نقطة</span></td>
-              <td style="text-align:center;white-space:nowrap;">
-                <button type="button" class="btn btn-sm btn-primary" onclick="openStudentFullReport('${s.id}')" title="التقرير الكامل لنقاط الطالب وتعديلها"><i class="fas fa-file-invoice"></i> تقرير</button>
-                ${pk ? `<button type="button" class="btn btn-sm btn-success" style="background:#6d28d9;" onclick="sendGuardianLoginWhatsApp('${pk}')" title="إرسال تطبيق ولي الأمر عبر واتساب"><i class="fab fa-whatsapp"></i> ولي الأمر</button>
-                <button type="button" class="btn btn-sm btn-outline" onclick="openGuardianQrModal('${pk}')" title="باركود ولي الأمر"><i class="fas fa-qrcode"></i></button>` : ''}
-                <button type="button" class="btn btn-sm btn-outline" onclick="openStudentModal('${s.id}')" title="تعديل بيانات الطالب"><i class="fas fa-edit"></i></button>
-                <button type="button" class="btn btn-sm btn-danger" onclick="deleteStudent('${s.id}')" title="حذف"><i class="fas fa-trash"></i></button>
+              <td style="text-align:center;">
+                <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;">
+                  <button type="button" class="btn btn-sm btn-primary" onclick="openStudentFullReport('${s.id}')" title="التقرير الكامل لنقاط الطالب وتعديلها"><i class="fas fa-file-invoice"></i> تقرير</button>
+                  ${pk ? `<button type="button" class="btn btn-sm btn-success" style="background:#6d28d9;" onclick="sendGuardianLoginWhatsApp('${pk}')" title="إرسال تطبيق ولي الأمر عبر واتساب"><i class="fab fa-whatsapp"></i> ولي الأمر</button>
+                  <button type="button" class="btn btn-sm btn-outline" onclick="openGuardianQrModal('${pk}')" title="باركود ولي الأمر"><i class="fas fa-qrcode"></i></button>` : ''}
+                  <button type="button" class="btn btn-sm btn-outline" onclick="openStudentModal('${s.id}')" title="تعديل بيانات الطالب"><i class="fas fa-edit"></i></button>
+                  <button type="button" class="btn btn-sm btn-danger" onclick="deleteStudent('${s.id}')" title="حذف"><i class="fas fa-trash"></i></button>
+                </div>
               </td>
             </tr>`;
         }).join('');
@@ -1629,11 +1633,13 @@
               <td dir="ltr" style="font-family:monospace;">${escapeHtml(t.phone || '---')}</td>
               <td>${classesBadges}</td>
               <td><strong style="font-family:monospace;font-size:0.95rem;color:var(--primary);">${escapeHtml(t.pin || '---')}</strong></td>
-              <td style="text-align:center;white-space:nowrap;">
-                <button type="button" class="btn btn-sm btn-success" onclick="sendTeacherLoginWhatsApp('${t.id}')" title="إرسال التطبيق عبر واتساب"><i class="fab fa-whatsapp"></i> إرسال</button>
-                <button type="button" class="btn btn-sm btn-outline" onclick="openTeacherQrModal('${t.id}')" title="باركود الدخول"><i class="fas fa-qrcode"></i></button>
-                <button type="button" class="btn btn-sm btn-outline" onclick="openTeacherModal('${t.id}')" title="تعديل وإسناد الفصول"><i class="fas fa-edit"></i></button>
-                <button type="button" class="btn btn-sm btn-danger" onclick="deleteTeacher('${t.id}')" title="حذف"><i class="fas fa-trash"></i></button>
+              <td style="text-align:center;">
+                <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;">
+                  <button type="button" class="btn btn-sm btn-success" onclick="sendTeacherLoginWhatsApp('${t.id}')" title="إرسال التطبيق عبر واتساب"><i class="fab fa-whatsapp"></i> إرسال</button>
+                  <button type="button" class="btn btn-sm btn-outline" onclick="openTeacherQrModal('${t.id}')" title="باركود الدخول"><i class="fas fa-qrcode"></i></button>
+                  <button type="button" class="btn btn-sm btn-outline" onclick="openTeacherModal('${t.id}')" title="تعديل وإسناد الفصول"><i class="fas fa-edit"></i></button>
+                  <button type="button" class="btn btn-sm btn-danger" onclick="deleteTeacher('${t.id}')" title="حذف"><i class="fas fa-trash"></i></button>
+                </div>
               </td>
             </tr>`;
         }).join('');
@@ -1985,14 +1991,16 @@
               <td><span class="badge badge-danger">${item.stats.negative}</span></td>
               <td><span class="badge badge-gold" style="font-size:0.88rem;">${item.stats.net}</span></td>
               <td>
-                <div style="display:flex;gap:5px;align-items:center;">
-                  <select id="admin-rule-sel-${escapeHtml(s.id)}" class="form-control" style="padding:0.32rem 0.5rem;font-size:0.8rem;min-width:210px;">${ruleOptsHtml}</select>
+                <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+                  <select id="admin-rule-sel-${escapeHtml(s.id)}" class="form-control" style="padding:0.28rem 0.45rem;font-size:0.78rem;min-width:135px;max-width:185px;flex:1;">${ruleOptsHtml}</select>
                   <button type="button" class="btn btn-sm btn-primary" onclick="applyAdminRuleToStudent('${s.id}')">تطبيق</button>
                 </div>
               </td>
-              <td style="text-align:center;white-space:nowrap;">
-                <button type="button" class="btn btn-sm btn-primary" onclick="openStudentFullReport('${s.id}')" title="التقرير الكامل للطالب (الإيجابية والسلبية والمُقيِّم) وتعديل الأيام"><i class="fas fa-file-invoice"></i> تقرير</button>
-                <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCongratsWhatsApp('${s.id}', ${idx + 1})" title="إرسال رسالة تهنئة لولي الأمر عبر واتساب"><i class="fab fa-whatsapp"></i> تهنئة</button>
+              <td style="text-align:center;">
+                <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;">
+                  <button type="button" class="btn btn-sm btn-primary" onclick="openStudentFullReport('${s.id}')" title="التقرير الكامل للطالب (الإيجابية والسلبية والمُقيِّم) وتعديل الأيام"><i class="fas fa-file-invoice"></i> تقرير</button>
+                  <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCongratsWhatsApp('${s.id}', ${idx + 1})" title="إرسال رسالة تهنئة لولي الأمر عبر واتساب"><i class="fab fa-whatsapp"></i> تهنئة</button>
+                </div>
               </td>
             </tr>`;
         }).join('');
@@ -3287,6 +3295,46 @@
     showToast('تم تحديث الرقم السري للمشرف العام ومزامنته ✓', 'success');
   };
 
+  window.toggleSidebarCollapse = function () {
+    document.body.classList.toggle('sidebar-collapsed');
+    try {
+      localStorage.setItem('qamah_sidebar_collapsed', document.body.classList.contains('sidebar-collapsed') ? '1' : '0');
+    } catch (e) {}
+  };
+
+  window.resetProgramForNewTerm = async function () {
+    const ok1 = await appConfirm(
+      'تنبيه مهم جداً: سيتم مسح جميع بيانات الطلاب، المعلمين والمنسوبين، الصفوف والفصول، حركات نقاط التميز، وحسابات أولياء الأمور نهائياً من هذا الجهاز ومن السحابة الخاصة بالمدرسة لبدء عام أو فصل دراسي جديد.\n\n(ستبقى سليمة: إعدادات المدرسة، السحابة، التفعيل، قواعد التميز، والأرشيف).\n\nهل حفظت نسخة في الأرشيف وترغب في المتابعة؟',
+      'تهيئة البرنامج لعام / فصل دراسي جديد'
+    );
+    if (!ok1) return;
+
+    const ok2 = await appConfirm(
+      'تأكيد أخير: هل أنت متأكد تماماً من مسح جميع البيانات من البرنامج ومن السحابة الآن؟ لا يمكن التراجع عن هذه العملية إلا من الأرشيف.',
+      'تأكيد نهائي للمسح والتهيئة'
+    );
+    if (!ok2) return;
+
+    const nowIso = new Date().toISOString();
+    appData.circles = [];
+    appData.teachers = [];
+    appData.students = [];
+    appData.pointLogs = [];
+    appData.guardianAccounts = {};
+    appData.center.clearedAt = { all: nowIso, pointLogs: nowIso };
+    saveData(true);
+
+    let cloudMsg = '';
+    if (window.QamahCloud && window.QamahCloud.isCloudReady(appData.center)) {
+      const res = await triggerCloudSync(false, true);
+      cloudMsg = (res && res.success)
+        ? ' وتم تنظيف السحابة الخاصة بالمدرسة بالكامل ✓'
+        : ' (تعذر الاتصال بالسحابة حالياً — ستتنظف تلقائياً عند أول مزامنة)';
+    }
+    refreshAllUI();
+    showToast(`تم مسح جميع البيانات وتهيئة البرنامج بنجاح لبدء فصل/عام دراسي جديد${cloudMsg}`, 'success');
+  };
+
   window.wipeTabData = async function (scope) {
     const labelMap = { all: 'جميع بيانات المدرسة (الطلاب، المعلمين، الفصول، والنقاط)', students: 'جميع الطلاب', teachers: 'جميع المعلمين والمنسوبين', points: 'جميع حركات نقاط التميز' };
     if (!(await appConfirm(`تحذير: هل أنت متأكد من مسح ${labelMap[scope] || 'البيانات'} نهائياً؟ (الأرشيف المحفوظ لا يتأثر)`, 'تأكيد المسح'))) return;
@@ -3424,7 +3472,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 4 (v4)';
+    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 5 (v5)';
     const sbVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const setStatus = document.getElementById('updater-settings-status');
@@ -3479,6 +3527,11 @@
   });
 
   document.addEventListener('DOMContentLoaded', () => {
+    try {
+      if (localStorage.getItem('qamah_sidebar_collapsed') === '1') {
+        document.body.classList.add('sidebar-collapsed');
+      }
+    } catch (e) {}
     loadData();
     applyThemeAndHeader();
     initTermsAndLock();

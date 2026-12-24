@@ -286,7 +286,13 @@ begin
 
     delete from public.qmh_point_logs
     where center_code = v_code
-      and student_id not in (select id from public.qmh_students where center_code = v_code);
+      and (
+        student_id not in (select id from public.qmh_students where center_code = v_code)
+        or (
+          jsonb_array_length(coalesce(p_point_logs, '[]'::jsonb)) = 0
+          and coalesce(v_merged_meta->'clearedAt'->>'all', '') <> ''
+        )
+      );
   end if;
 
   -- دمج سجلات نقاط التميز (الأحدث يفوز لدعم التعديل والحذف من المشرف العام)

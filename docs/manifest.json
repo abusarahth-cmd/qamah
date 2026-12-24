@@ -4,16 +4,28 @@
   "description": "تطبيق المعلمين ومنسوبي المدرسة وأولياء الأمور لبرنامج الصعود للقمة للتميز الطلابي",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0f172a",
+  "background_color": "#0d1b44",
   "theme_color": "#1e3a8a",
   "lang": "ar",
   "dir": "rtl",
   "icons": [
     {
-      "src": "icon.png",
+      "src": "icon.png?v=5",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "icon.png?v=5",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "apple-touch-icon.png?v=5",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }

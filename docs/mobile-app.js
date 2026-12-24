@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * Qamah Mobile PWA v4 — تطبيق الصعود للقمة للمعلمين ومنسوبي المدرسة وأولياء الأمور
+ * Qamah Mobile PWA v5 — تطبيق الصعود للقمة للمعلمين ومنسوبي المدرسة وأولياء الأمور
  * - حفظ بيانات السحابة والدخول عند التثبيت على الشاشة الرئيسية للآيفون والأندرويد (Manifest + URL + Cache + Cookie)
  * - حماية كاملة لاختيار القاعدة الإيجابية والسلبية من الاختفاء أثناء المزامنة بالخلفية
  * - مزامنة فورية بدون تأخير (صف فوري عند وجود مزامنة جارية + تحديث كل 1.5 ثانية)
@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 4 (v4)';
+  const APP_VERSION_LABEL = 'الإصدار 5 (v5)';
   const SESSION_KEY = 'qamah_mobile_session_v1';
   const SAVED_CREDS_KEY = 'qamah_mobile_saved_creds_v1';
   const PENDING_KEY = 'qamah_mobile_pending_v1';
@@ -119,7 +119,8 @@
       if (pn) startParams.set('pn', pn);
       if (on) startParams.set('on', on);
       const fullStartUrl = startParams.toString() ? `${base}?${startParams.toString()}` : window.location.href;
-      const iconUrl = new URL('icon.png', base).href;
+      const icon512 = new URL('icon.png?v=5', base).href;
+      const icon180 = new URL('apple-touch-icon.png?v=5', base).href;
       const title = (pn || 'الصعود للقمة').trim();
       const isParent = roleHint === 'parent';
       const manifestObj = {
@@ -129,11 +130,15 @@
         scope: base,
         display: 'standalone',
         orientation: 'portrait',
-        background_color: isParent ? '#2e1065' : '#0f172a',
+        background_color: '#0d1b44',
         theme_color: isParent ? '#4c1d95' : '#1e3a8a',
         lang: 'ar',
         dir: 'rtl',
-        icons: [{ src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }]
+        icons: [
+          { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: icon180, sizes: '180x180', type: 'image/png', purpose: 'any' }
+        ]
       };
       const link = document.getElementById('dynamic-manifest-link');
       if (link) {

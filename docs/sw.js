@@ -1,11 +1,15 @@
-const CACHE_NAME = 'qamah-pwa-v4';
+const CACHE_NAME = 'qamah-pwa-v5';
 const ASSETS = [
   './',
   './index.html',
-  './mobile-app.js?v=4',
+  './mobile-app.js?v=5',
   './mobile-app.js',
+  './manifest.json?v=5',
   './manifest.json',
-  './icon.png'
+  './icon.png?v=5',
+  './icon.png',
+  './apple-touch-icon.png?v=5',
+  './apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (event) => {
