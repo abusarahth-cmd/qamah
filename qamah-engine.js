@@ -1,0 +1,3271 @@
+/**
+ * ============================================================================
+ * Qamah Engine v1 — المحرك الشامل لبرنامج الصعود للقمة للتميز الطلابي للمدارس
+ * - استيراد طلاب متوافق مع نظام نور (الاسم، الهوية، الصف، الفصل، جوال ولي الأمر)
+ * - إدارة المعلمين والمنسوبين (معلم، وكيل، موجه، رائد نشاط، مدير) وإسناد متعدد للصفوف والفصول
+ * - قواعد التميز الإيجابية (+) والسلبية (-) مع صلاحية الظهور (الجميع / الإدارة والتوجيه)
+ * - تبويب نقاط التميز الخاص بالمشرف العام (اطلاع وتعديل والرجوع لأيام سابقة وقادمة)
+ * - شاشة التميز التفاعلية المباشرة (أوائل 20 طالب + عرض ملء الشاشة + تصغير للقوائم)
+ * - إجبار السحابة الخاصة لكل مدرسة (Supabase) + تعدد أجهزة المشرف (حتى 3 أجهزة)
+ * ============================================================================
+ */
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'qamah_app_data_v1';
+  const TERMS_KEY = 'qamah_terms_accepted_v1';
+  const SAVED_DESKTOP_PINS_KEY = 'qamah_desktop_saved_pins_v1';
+  const MOBILE_PORTAL_URL = 'https://abusarahth-cmd.github.io/qamah/';
+
+  const JOB_TITLES = {
+    teacher: { label: 'معلم', badge: 'badge-info', icon: 'fa-chalkboard-teacher' },
+    deputy: { label: 'وكيل', badge: 'badge-purple', icon: 'fa-user-tie' },
+    counselor: { label: 'موجه', badge: 'badge-success', icon: 'fa-compass' },
+    activity_leader: { label: 'رائد نشاط', badge: 'badge-warning', icon: 'fa-running' },
+    principal: { label: 'مدير', badge: 'badge-gold', icon: 'fa-user-shield' }
+  };
+
+  let currentPrintPreview = {
+    title: 'تقرير الصعود للقمة',
+    fileBase: 'تقرير_الصعود_للقمة',
+    bodyHtml: '',
+    landscape: false,
+    isRawHtml: false,
+    rawHtml: ''
+  };
+
+  let currentSession = {
+    role: 'admin', // 'admin' | 'staff'
+    userId: 'admin',
+    userName: 'المشرف العام',
+    jobTitle: 'principal',
+    allowedClassIds: null
+  };
+  let selectedLoginRole = 'admin';
+  let syncInProgress = false;
+  let syncAutoTimer = null;
+  let cancelCertSending = false;
+  let pendingUiRefresh = false;
+  let activeWaPreviewJob = null;
+  let activeDialogResolver = null;
+  let lastScreenScores = new Map();
+  let screenClockTimer = null;
+  let activeArchiveId = null;
+  let activeArchiveSubTab = 'dashboard';
+  let waConnectedFlag = false;
+  let cachedSchemaSql = '';
+
+  // =========================================================================
+  // 1. بنية البيانات والحفظ التلقائي
+  // =========================================================================
+  function randomHex(len) {
+    const chars = 'abcdef0123456789';
+    let out = '';
+    for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+
+  function generateCenterCode() {
+    return `QMH-${Math.floor(1000 + Math.random() * 9000)}`;
+  }
+
+  function generateId(prefix) {
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function todayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function defaultCriteria() {
+    return [
+      { id: 'r_pos_1', name: 'المشاركة الفاعلة والتميز الصفي', type: 'positive', points: 5, visibility: 'all', color: '#059669' },
+      { id: 'r_pos_2', name: 'الانضباط والمثابرة', type: 'positive', points: 5, visibility: 'all', color: '#1d4ed8' },
+      { id: 'r_pos_3', name: 'التعاون والأدب مع الزملاء والمعلمين', type: 'positive', points: 5, visibility: 'all', color: '#0284c7' },
+      { id: 'r_pos_4', name: 'التميز في النشاط والمبادرات المدرسية', type: 'positive', points: 10, visibility: 'leadership', color: '#d97706' },
+      { id: 'r_pos_5', name: 'القدوة الحسنة والانضباط العام', type: 'positive', points: 10, visibility: 'leadership', color: '#7c3aed' },
+      { id: 'r_neg_1', name: 'عدم إحضار الأدوات أو الواجب', type: 'negative', points: -2, visibility: 'all', color: '#dc2626' },
+      { id: 'r_neg_2', name: 'الإخلال بهدوء الحصة', type: 'negative', points: -3, visibility: 'all', color: '#dc2626' },
+      { id: 'r_neg_3', name: 'مخالفة سلوكية (توجيه وإدارة)', type: 'negative', points: -5, visibility: 'leadership', color: '#991b1b' },
+      { id: 'r_neg_4', name: 'التأخر الصباحي المتكرر', type: 'negative', points: -4, visibility: 'leadership', color: '#b91c1c' }
+    ];
+  }
+
+  function createDefaultData() {
+    return {
+      schemaVersion: 1,
+      updatedAt: new Date().toISOString(),
+      center: {
+        centerCode: generateCenterCode(),
+        syncSecret: randomHex(32),
+        name: 'الصعود للقمة',
+        organization: 'مدرستي المتميزة',
+        gender: 'boys',
+        stage: 'elementary',
+        generalSupervisor: 'المشرف العام',
+        hijriOffset: 0,
+        clearedAt: {},
+        pin: '2129',
+        logo: '',
+        mobileUrl: MOBILE_PORTAL_URL,
+        cloudUrl: '',
+        cloudAnonKey: '',
+        cloudVerified: false,
+        authorizedDevices: [],
+        cloudLicense: null,
+        autoSync: true,
+        lastSyncAt: null
+      },
+      circles: [], // الصفوف والفصول { id, grade, className, name }
+      teachers: [], // المعلمون والمنسوبون { id, name, phone, jobTitle, pin, classIds, circleIds }
+      students: [], // الطلاب { id, name, nationalId, grade, className, classId, circleId, guardianPhone, notes }
+      pointCriteria: defaultCriteria(),
+      guardianAccounts: {},
+      archives: [],
+      pointLogs: [],
+      syncMeta: { lastServerPullAt: null, pendingCount: 0 }
+    };
+  }
+
+  let appData = createDefaultData();
+
+  function mergeDefaults(parsed) {
+    const def = createDefaultData();
+    const merged = Object.assign({}, def, parsed || {});
+    merged.center = Object.assign({}, def.center, (parsed && parsed.center) || {});
+    if (!merged.center.centerCode) merged.center.centerCode = generateCenterCode();
+    if (!merged.center.syncSecret) merged.center.syncSecret = randomHex(32);
+    if (!merged.center.pin) merged.center.pin = '2129';
+    merged.center.mobileUrl = MOBILE_PORTAL_URL;
+    if (!Array.isArray(merged.center.authorizedDevices)) merged.center.authorizedDevices = [];
+    if (!Array.isArray(merged.circles)) merged.circles = [];
+    if (!Array.isArray(merged.teachers)) merged.teachers = [];
+    if (!Array.isArray(merged.students)) merged.students = [];
+    if (!Array.isArray(merged.pointCriteria) || merged.pointCriteria.length === 0) {
+      merged.pointCriteria = defaultCriteria();
+    } else {
+      merged.pointCriteria = merged.pointCriteria.map((c) => {
+        const pts = Number(c.points) || 5;
+        const type = c.type || (pts < 0 ? 'negative' : 'positive');
+        return Object.assign({}, c, {
+          type,
+          points: type === 'negative' ? -Math.abs(pts) : Math.abs(pts),
+          visibility: c.visibility === 'leadership' ? 'leadership' : 'all'
+        });
+      });
+    }
+    if (!Array.isArray(merged.pointLogs)) merged.pointLogs = [];
+    if (!merged.guardianAccounts || typeof merged.guardianAccounts !== 'object' || Array.isArray(merged.guardianAccounts)) {
+      merged.guardianAccounts = {};
+    }
+    if (!Array.isArray(merged.archives)) merged.archives = [];
+    merged.syncMeta = Object.assign({}, def.syncMeta, (parsed && parsed.syncMeta) || {});
+    return merged;
+  }
+
+  function loadArchivesVaultFromDisk() {
+    let diskArchives = [];
+    try {
+      if (typeof require === 'function') {
+        const { ipcRenderer } = require('electron');
+        const res = ipcRenderer.sendSync('get-archives-vault-sync');
+        if (res && res.success && Array.isArray(res.data)) diskArchives = res.data;
+      }
+    } catch (e) {}
+    const mergedMap = new Map();
+    diskArchives.forEach((a) => { if (a && a.id) mergedMap.set(a.id, a); });
+    (appData.archives || []).forEach((a) => { if (a && a.id && !mergedMap.has(a.id)) mergedMap.set(a.id, a); });
+    appData.archives = Array.from(mergedMap.values()).sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+  }
+
+  function saveArchivesVaultToDisk() {
+    const list = Array.isArray(appData.archives) ? appData.archives : [];
+    try {
+      if (window.electronAPI && window.electronAPI.saveArchivesVault) {
+        window.electronAPI.saveArchivesVault(list);
+        return;
+      }
+    } catch (e) {}
+    try { localStorage.setItem('qamah_archives_vault_fallback_v1', JSON.stringify(list)); } catch (e) {}
+  }
+
+  function writeActiveDataToLocalStorage() {
+    const lightCopy = Object.assign({}, appData, { archives: [] });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(lightCopy));
+  }
+
+  function loadData() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        appData = mergeDefaults(JSON.parse(raw));
+        loadArchivesVaultFromDisk();
+        syncGuardianAccountsFromStudents(true);
+        return;
+      }
+    } catch (e) {}
+    try {
+      if (typeof require === 'function') {
+        const { ipcRenderer } = require('electron');
+        const res = ipcRenderer.sendSync('get-backup-json-sync');
+        if (res && res.success && res.data && res.data.center) {
+          appData = mergeDefaults(res.data);
+          loadArchivesVaultFromDisk();
+          syncGuardianAccountsFromStudents(true);
+          writeActiveDataToLocalStorage();
+          return;
+        }
+      }
+    } catch (e) {}
+    appData = createDefaultData();
+    loadArchivesVaultFromDisk();
+    saveData(true);
+  }
+
+  let bgSyncDebounce = null;
+  function saveData(skipAutoSync) {
+    appData.updatedAt = new Date().toISOString();
+    try { writeActiveDataToLocalStorage(); } catch (e) {}
+    try {
+      if (window.electronAPI && window.electronAPI.saveBackupJson) {
+        window.electronAPI.saveBackupJson(Object.assign({}, appData, { archives: [] }));
+      }
+    } catch (e) {}
+    if (!skipAutoSync && appData.center.autoSync && window.QamahCloud && window.QamahCloud.isCloudReady(appData.center)) {
+      if (bgSyncDebounce) clearTimeout(bgSyncDebounce);
+      bgSyncDebounce = setTimeout(() => {
+        if (navigator.onLine) triggerCloudSync(false, true);
+      }, 650);
+    }
+  }
+  window.saveQamahData = saveData;
+
+  // =========================================================================
+  // 2. أدوات مساعدة وحساب النقاط والتاريخ الهجري
+  // =========================================================================
+  function escapeHtml(str) {
+    return String(str === undefined || str === null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function showToast(msg, type) {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const el = document.createElement('div');
+    el.className = `toast ${type || 'info'}`;
+    const icon = type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-times-circle' : type === 'warning' ? 'fa-exclamation-triangle' : 'fa-info-circle';
+    el.innerHTML = `<i class="fas ${icon}"></i><span>${escapeHtml(msg)}</span>`;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0'; el.style.transform = 'translateY(10px)'; el.style.transition = '0.25s';
+      setTimeout(() => el.remove(), 260);
+    }, 3400);
+  }
+  window.showToast = showToast;
+
+  function openModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('open');
+  }
+  window.openModal = openModal;
+
+  function closeModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('open');
+  }
+  window.closeModal = closeModal;
+
+  function appConfirm(message, title) {
+    return new Promise((resolve) => {
+      activeDialogResolver = resolve;
+      document.getElementById('app-dialog-title').textContent = title || 'تأكيد';
+      document.getElementById('app-dialog-message').textContent = message || '';
+      const inp = document.getElementById('app-dialog-input');
+      inp.style.display = 'none'; inp.value = '';
+      document.getElementById('app-dialog-cancel').style.display = 'inline-flex';
+      openModal('modal-app-dialog');
+    });
+  }
+
+  window.resolveAppDialog = function (val) {
+    closeModal('modal-app-dialog');
+    if (typeof activeDialogResolver === 'function') {
+      const fn = activeDialogResolver;
+      activeDialogResolver = null;
+      fn(Boolean(val));
+    }
+  };
+
+  function toWesternDigits(str) {
+    const ar = '٠١٢٣٤٥٦٧٨٩', fa = '۰۱۲۳۴۵۶۷۸۹';
+    let out = '';
+    const s = String(str === undefined || str === null ? '' : str);
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      const ai = ar.indexOf(ch); if (ai >= 0) { out += String(ai); continue; }
+      const fi = fa.indexOf(ch); if (fi >= 0) { out += String(fi); continue; }
+      out += ch;
+    }
+    return out;
+  }
+
+  function normalizeSaudiPhone(raw) {
+    let d = toWesternDigits(raw).replace(/[^\d]/g, '');
+    if (d.startsWith('00966')) d = '0' + d.slice(5);
+    else if (d.startsWith('966')) d = '0' + d.slice(3);
+    else if (d.length === 9 && d.startsWith('5')) d = '0' + d;
+    return d.slice(0, 10);
+  }
+
+  function normalizePhoneKey(raw) {
+    if (window.QamahCloud && window.QamahCloud.normalizePhoneKey) {
+      return window.QamahCloud.normalizePhoneKey(raw);
+    }
+    const d = normalizeSaudiPhone(raw).replace(/[^\d]/g, '');
+    return d.length >= 9 ? d.slice(-9) : d;
+  }
+
+  window.enforceDigitsOnly = function (inputEl, maxLen) {
+    if (!inputEl) return;
+    let d = toWesternDigits(inputEl.value).replace(/[^\d]/g, '');
+    if (maxLen) d = d.slice(0, maxLen);
+    inputEl.value = d;
+  };
+
+  function copyTextQuick(text, msg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showToast(msg || 'تم النسخ ✓', 'success')).catch(() => {});
+    } else {
+      try {
+        const ta = document.createElement('textarea'); ta.value = text;
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+        showToast(msg || 'تم النسخ ✓', 'success');
+      } catch (e) {}
+    }
+  }
+  window.copyTextQuick = copyTextQuick;
+
+  function formatArabicWeekday(dateStr) {
+    if (!dateStr) return '---';
+    const d = new Date(`${dateStr}T12:00:00`);
+    if (isNaN(d.getTime())) return '---';
+    return ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][d.getDay()] || '---';
+  }
+
+  function formatHijriDate(isoDateStr, includeWeekday) {
+    if (!isoDateStr) return '---';
+    const d = new Date(`${isoDateStr}T12:00:00`);
+    if (isNaN(d.getTime())) return isoDateStr;
+    const offset = Number((appData && appData.center && appData.center.hijriOffset) || 0) || 0;
+    const shifted = new Date(d.getTime() + offset * 86400000);
+    const weekday = formatArabicWeekday(isoDateStr);
+    let hStr = isoDateStr;
+    try {
+      const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(shifted);
+      const get = (t) => (parts.find((p) => p.type === t) || {}).value;
+      const hd = get('day'), hm = get('month'), hy = get('year');
+      if (hd && hm && hy) hStr = `${hd} / ${hm} / ${hy}هـ`;
+    } catch (e) {}
+    return includeWeekday !== false ? `${weekday} ${hStr}` : hStr;
+  }
+
+  window.generateUniquePin = function () {
+    const used = new Set([String(appData.center.pin || '2129')]);
+    (appData.teachers || []).forEach((t) => { if (t.pin) used.add(String(t.pin)); });
+    Object.values(appData.guardianAccounts || {}).forEach((g) => { if (g && g.pin) used.add(String(g.pin)); });
+    for (let i = 0; i < 400; i++) {
+      const pin = String(Math.floor(1000 + Math.random() * 9000));
+      if (!used.has(pin)) return pin;
+    }
+    return String(Math.floor(10000 + Math.random() * 89999));
+  };
+
+  function syncGuardianAccountsFromStudents(silent) {
+    let changed = false;
+    if (!appData.guardianAccounts || typeof appData.guardianAccounts !== 'object') appData.guardianAccounts = {};
+    (appData.students || []).forEach((st) => {
+      const key = normalizePhoneKey(st.guardianPhone);
+      if (!key) return;
+      if (!appData.guardianAccounts[key] || !appData.guardianAccounts[key].pin) {
+        appData.guardianAccounts[key] = {
+          phoneKey: key,
+          phone: normalizeSaudiPhone(st.guardianPhone),
+          pin: window.generateUniquePin(),
+          createdAt: new Date().toISOString()
+        };
+        changed = true;
+      } else if (st.guardianPhone) {
+        appData.guardianAccounts[key].phone = normalizeSaudiPhone(st.guardianPhone);
+      }
+    });
+    if (changed && !silent) saveData();
+  }
+
+  function ensureClassExists(grade, className) {
+    const g = String(grade || '').trim() || 'عام';
+    const c = toWesternDigits(String(className || '').trim()).replace(/^فصل\s*/i, '').trim() || '1';
+    const fullName = `${g} - فصل ${c}`;
+    let existing = (appData.circles || []).find((x) => x.grade === g && x.className === c);
+    if (!existing) {
+      existing = { id: generateId('cls'), grade: g, className: c, name: fullName, active: true };
+      appData.circles.push(existing);
+    }
+    return existing;
+  }
+
+  function getClassById(id) {
+    return (appData.circles || []).find((c) => c.id === id) || null;
+  }
+
+  function getStudentClassLabel(st) {
+    if (!st) return '---';
+    if (st.grade && st.className) return `${st.grade} / ${st.className}`;
+    const cls = getClassById(st.classId || st.circleId);
+    return cls ? `${cls.grade} / ${cls.className}` : (st.grade || 'غير محدد');
+  }
+
+  function getActivePointLogs() {
+    const all = appData.pointLogs || [];
+    const revoked = new Set();
+    all.forEach((p) => {
+      if (p && typeof p.note === 'string' && p.note.startsWith('REV:')) revoked.add(p.note.slice(4));
+    });
+    return all.filter((p) => {
+      if (!p || !p.id) return false;
+      if (typeof p.note === 'string' && p.note.startsWith('REV:')) return false;
+      if (revoked.has(p.id)) return false;
+      return true;
+    });
+  }
+
+  function getStudentPointStats(studentId, fromDate, toDate) {
+    const active = getActivePointLogs();
+    let positive = 0, negative = 0, count = 0;
+    for (let i = 0; i < active.length; i++) {
+      const p = active[i];
+      if (p.studentId !== studentId) continue;
+      if (fromDate && p.date && p.date < fromDate) continue;
+      if (toDate && p.date && p.date > toDate) continue;
+      const val = Number(p.points) || 0;
+      if (val >= 0) positive += val;
+      else negative += val;
+      count++;
+    }
+    return { positive, negative, net: positive + negative, count };
+  }
+
+  function getJobTitleMeta(code) {
+    return JOB_TITLES[code] || JOB_TITLES.teacher;
+  }
+
+  window.toggleRowSelection = function (selector, checked) {
+    document.querySelectorAll(selector).forEach((cb) => { cb.checked = checked; });
+  };
+
+  // =========================================================================
+  // 3. الاتفاقية وشاشة الدخول وتعدد أجهزة المشرف وإجبار السحابة الخاصة
+  // =========================================================================
+  function getSavedDesktopPins() {
+    try { return JSON.parse(localStorage.getItem(SAVED_DESKTOP_PINS_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+
+  function applySavedDesktopPinForRole(role) {
+    const pins = getSavedDesktopPins();
+    const inp = document.getElementById('unlock-pin-input');
+    const clearBtn = document.getElementById('btn-clear-saved-pin');
+    const saved = pins[role] || '';
+    if (inp) inp.value = saved;
+    if (clearBtn) clearBtn.style.display = saved ? 'inline-block' : 'none';
+  }
+
+  window.clearSavedDesktopPin = function () {
+    const pins = getSavedDesktopPins();
+    delete pins[selectedLoginRole];
+    localStorage.setItem(SAVED_DESKTOP_PINS_KEY, JSON.stringify(pins));
+    const inp = document.getElementById('unlock-pin-input');
+    if (inp) { inp.value = ''; inp.focus(); }
+    const clearBtn = document.getElementById('btn-clear-saved-pin');
+    if (clearBtn) clearBtn.style.display = 'none';
+    showToast('تم مسح الرقم السري المحفوظ', 'info');
+  };
+
+  function initTermsAndLock() {
+    const accepted = localStorage.getItem(TERMS_KEY) === 'true';
+    const termsEl = document.getElementById('terms-screen');
+    const lockEl = document.getElementById('lock-screen');
+    if (accepted && termsEl) termsEl.classList.add('hidden');
+    if (lockEl) {
+      lockEl.classList.remove('hidden');
+      const sub = document.getElementById('lock-center-subtitle');
+      if (sub) sub.textContent = appData.center.organization || appData.center.name || 'نظام التميز الطلابي للمدارس';
+      const logoImg = document.getElementById('lock-logo-img');
+      if (logoImg && appData.center.logo) logoImg.src = appData.center.logo;
+      applySavedDesktopPinForRole('admin');
+    }
+  }
+
+  window.acceptTermsAndProceed = function () {
+    localStorage.setItem(TERMS_KEY, 'true');
+    const termsEl = document.getElementById('terms-screen');
+    if (termsEl) termsEl.classList.add('hidden');
+    const inp = document.getElementById('unlock-pin-input');
+    if (inp) inp.focus();
+  };
+
+  window.selectLoginRole = function (role) {
+    selectedLoginRole = role;
+    ['admin', 'multidevice', 'staff'].forEach((r) => {
+      const btn = document.getElementById(`role-btn-${r}`);
+      if (btn) btn.classList.toggle('active', r === role);
+    });
+    const localPane = document.getElementById('login-panel-local');
+    const mdPane = document.getElementById('login-panel-multidevice');
+    if (localPane) localPane.style.display = role === 'multidevice' ? 'none' : 'block';
+    if (mdPane) mdPane.style.display = role === 'multidevice' ? 'block' : 'none';
+
+    const hint = document.getElementById('login-role-hint');
+    if (hint) {
+      hint.textContent = role === 'admin'
+        ? 'أدخل الرقم السري للمشرف العام (الافتراضي لأول مرة: 2129)'
+        : 'أدخل الرقم السري الخاص بالمعلم أو الموظف';
+    }
+    const err = document.getElementById('lock-error');
+    if (err) err.style.display = 'none';
+    if (role !== 'multidevice') {
+      applySavedDesktopPinForRole(role);
+      const inp = document.getElementById('unlock-pin-input');
+      if (inp) inp.focus();
+    } else {
+      const uEl = document.getElementById('md-cloud-url');
+      const kEl = document.getElementById('md-cloud-key');
+      if (uEl && !uEl.value && appData.center.cloudUrl) uEl.value = appData.center.cloudUrl;
+      if (kEl && !kEl.value && appData.center.cloudAnonKey) kEl.value = appData.center.cloudAnonKey;
+    }
+  };
+
+  window.unlockApp = function () {
+    const inp = document.getElementById('unlock-pin-input');
+    const err = document.getElementById('lock-error');
+    const entered = String((inp && inp.value) || '').trim();
+    if (!entered) {
+      if (err) { err.textContent = 'يرجى إدخال الرقم السري'; err.style.display = 'block'; }
+      return;
+    }
+
+    if (selectedLoginRole === 'admin') {
+      if (entered !== String(appData.center.pin || '2129')) {
+        if (err) { err.textContent = 'الرقم السري للمشرف العام غير صحيح!'; err.style.display = 'block'; }
+        return;
+      }
+      currentSession = {
+        role: 'admin',
+        userId: 'admin',
+        userName: appData.center.generalSupervisor || 'المشرف العام',
+        jobTitle: 'principal',
+        allowedClassIds: null
+      };
+    } else {
+      const staff = (appData.teachers || []).find((t) => String(t.pin).trim() === entered);
+      if (!staff) {
+        if (err) { err.textContent = 'الرقم السري غير صحيح!'; err.style.display = 'block'; }
+        return;
+      }
+      const cIds = Array.isArray(staff.classIds) ? staff.classIds : (Array.isArray(staff.circleIds) ? staff.circleIds : []);
+      currentSession = {
+        role: 'staff',
+        userId: staff.id,
+        userName: `${getJobTitleMeta(staff.jobTitle).label}: ${staff.name}`,
+        jobTitle: staff.jobTitle || 'teacher',
+        allowedClassIds: cIds
+      };
+    }
+
+    if (err) err.style.display = 'none';
+    const remCb = document.getElementById('remember-desktop-pin-cb');
+    const pins = getSavedDesktopPins();
+    if (!remCb || remCb.checked) pins[selectedLoginRole] = entered;
+    else delete pins[selectedLoginRole];
+    localStorage.setItem(SAVED_DESKTOP_PINS_KEY, JSON.stringify(pins));
+
+    if (inp) inp.value = '';
+    document.getElementById('lock-screen').classList.add('hidden');
+
+    finishEnterApp();
+  };
+
+  window.loginAdminFromAnotherDevice = async function () {
+    const code = (document.getElementById('md-center-code').value || '').trim().toUpperCase();
+    const pin = (document.getElementById('md-admin-pin').value || '').trim();
+    const url = (document.getElementById('md-cloud-url').value || '').trim().replace(/\/+$/, '');
+    const key = (document.getElementById('md-cloud-key').value || '').trim();
+    const err = document.getElementById('lock-error');
+    const btn = document.getElementById('btn-md-login');
+    err.style.display = 'none';
+
+    if (!code || !pin || !url || !key) {
+      err.textContent = 'يرجى تعبئة رمز المدرسة، الرقم السري للمشرف، رابط السحابة الخاصة، ومفتاح السحابة.';
+      err.style.display = 'block';
+      return;
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جاري التحقق وربط الجهاز...';
+    try {
+      const res = await window.QamahCloud.adminDeviceLogin(url, key, code, pin);
+      if (!res || !res.success) {
+        err.textContent = (res && res.message) || 'تعذر الدخول — تحقق من البيانات المدخلة.';
+        err.style.display = 'block';
+        return;
+      }
+
+      const d = res.data;
+      const meta = d.centerMeta || {};
+      appData.center.centerCode = d.centerCode || code;
+      appData.center.syncSecret = d.syncSecret || appData.center.syncSecret;
+      appData.center.cloudUrl = url;
+      appData.center.cloudAnonKey = key;
+      appData.center.cloudVerified = true;
+      appData.center.pin = pin;
+      if (meta.name) appData.center.name = meta.name;
+      if (meta.organization !== undefined) appData.center.organization = meta.organization;
+      if (meta.generalSupervisor) appData.center.generalSupervisor = meta.generalSupervisor;
+      if (meta.gender) appData.center.gender = meta.gender;
+      if (meta.stage) appData.center.stage = meta.stage;
+      if (meta.hijriOffset !== undefined) appData.center.hijriOffset = Number(meta.hijriOffset) || 0;
+      if (meta.logo !== undefined) appData.center.logo = meta.logo;
+      if (meta.clearedAt) appData.center.clearedAt = meta.clearedAt;
+      if (Array.isArray(meta.authorizedDevices)) appData.center.authorizedDevices = meta.authorizedDevices;
+      if (meta.license) appData.center.cloudLicense = meta.license;
+      if (Array.isArray(meta.pointCriteria) && meta.pointCriteria.length > 0) appData.pointCriteria = meta.pointCriteria;
+      if (meta.guardianAccounts && typeof meta.guardianAccounts === 'object') appData.guardianAccounts = meta.guardianAccounts;
+      appData.circles = Array.isArray(d.classes) ? d.classes : [];
+      appData.teachers = Array.isArray(d.staff) ? d.staff.map((t) => Object.assign({}, t, {
+        classIds: Array.isArray(t.classIds) ? t.classIds : (Array.isArray(t.circleIds) ? t.circleIds : []),
+        circleIds: Array.isArray(t.classIds) ? t.classIds : (Array.isArray(t.circleIds) ? t.circleIds : [])
+      })) : [];
+      appData.students = Array.isArray(d.students) ? d.students.map((s) => Object.assign({}, s, {
+        classId: s.classId || s.circleId || '',
+        circleId: s.classId || s.circleId || ''
+      })) : [];
+      appData.pointLogs = Array.isArray(d.pointLogs) ? d.pointLogs : [];
+      appData.center.lastSyncAt = d.serverTime || new Date().toISOString();
+
+      saveData(true);
+
+      // تطبيق التفعيل المشترك تلقائياً إذا كانت المدرسة مفعلة على السحابة (ضمن حد 3 أجهزة)
+      let autoActivated = false;
+      if (meta.license && window.LicenseGuard && typeof window.LicenseGuard.applyCloudLicense === 'function') {
+        autoActivated = window.LicenseGuard.applyCloudLicense(meta.license, appData.center.centerCode, appData.center.authorizedDevices || []);
+      }
+
+      currentSession = {
+        role: 'admin',
+        userId: 'admin',
+        userName: appData.center.generalSupervisor || 'المشرف العام',
+        jobTitle: 'principal',
+        allowedClassIds: null
+      };
+
+      const pins = getSavedDesktopPins();
+      pins.admin = pin;
+      localStorage.setItem(SAVED_DESKTOP_PINS_KEY, JSON.stringify(pins));
+      document.getElementById('lock-screen').classList.add('hidden');
+      finishEnterApp();
+      showToast(autoActivated
+        ? 'تم ربط الجهاز وجلب بيانات المدرسة وتفعيل النسخة تلقائياً برمز المدرسة ✓'
+        : 'تم ربط الجهاز وجلب كافة بيانات المدرسة بنجاح ✓', 'success');
+    } catch (e) {
+      err.textContent = 'خطأ أثناء الربط: ' + (e.message || e);
+      err.style.display = 'block';
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fas fa-cloud-download-alt"></i> ربط هذا الجهاز وجلب بيانات المدرسة';
+    }
+  };
+
+  function finishEnterApp() {
+    applyRoleVisibility();
+    applyThemeAndHeader();
+    refreshAllUI();
+    switchTab('dashboard');
+
+    if (window.LicenseGuard && typeof window.LicenseGuard.evaluate === 'function') {
+      const st = window.LicenseGuard.evaluate();
+      if (st && st.isLocked) window.LicenseGuard.openActivationModal(false);
+    }
+
+    // إجبار إنشاء/ربط السحابة الخاصة بالمدرسة إذا لم تُربط بعد
+    checkMandatoryPrivateCloudGate('dashboard');
+    startAutoSyncLoop();
+  }
+
+  function checkMandatoryPrivateCloudGate(targetTab) {
+    const gate = document.getElementById('mandatory-cloud-gate');
+    if (!gate) return false;
+    const exemptTabs = ['settings', 'subscription', 'user-guide'];
+    const ready = window.QamahCloud && window.QamahCloud.isCloudReady(appData.center);
+    if (ready) {
+      gate.classList.remove('open');
+      return false;
+    }
+    if (exemptTabs.includes(targetTab)) {
+      gate.classList.remove('open');
+      return false;
+    }
+    const uEl = document.getElementById('gate-cloud-url');
+    const kEl = document.getElementById('gate-cloud-key');
+    if (uEl && !uEl.value && appData.center.cloudUrl) uEl.value = appData.center.cloudUrl;
+    if (kEl && !kEl.value && appData.center.cloudAnonKey) kEl.value = appData.center.cloudAnonKey;
+    gate.classList.add('open');
+    return true;
+  }
+
+  window.openTabFromCloudGate = function (tabId) {
+    const gate = document.getElementById('mandatory-cloud-gate');
+    if (gate) gate.classList.remove('open');
+    switchTab(tabId);
+  };
+
+  window.switchToMultiDeviceLoginFromGate = function () {
+    const gate = document.getElementById('mandatory-cloud-gate');
+    if (gate) gate.classList.remove('open');
+    window.lockApp();
+    window.selectLoginRole('multidevice');
+  };
+
+  window.saveMandatoryCloudFromGate = async function () {
+    const url = (document.getElementById('gate-cloud-url').value || '').trim().replace(/\/+$/, '');
+    const key = (document.getElementById('gate-cloud-key').value || '').trim();
+    const fb = document.getElementById('gate-cloud-feedback');
+    const btn = document.getElementById('btn-gate-save-cloud');
+    fb.style.display = 'block';
+    fb.style.background = '#eff6ff'; fb.style.color = '#1e40af'; fb.style.border = '1px solid #bfdbfe';
+    fb.textContent = '⏳ جاري اختبار الاتصال بسحابة المدرسة والتحقق من جداول الصعود للقمة...';
+    btn.disabled = true;
+
+    try {
+      const testRes = await window.QamahCloud.testCloudConnection(url, key);
+      if (!testRes.ok) {
+        fb.style.background = '#fef2f2'; fb.style.color = '#991b1b'; fb.style.border = '1px solid #fecaca';
+        fb.textContent = '✗ ' + testRes.message;
+        return;
+      }
+      appData.center.cloudUrl = url;
+      appData.center.cloudAnonKey = key;
+      appData.center.cloudVerified = true;
+      saveData(true);
+
+      const syncRes = await triggerCloudSync(false, true);
+      if (syncRes && syncRes.success) {
+        fb.style.background = '#ecfdf5'; fb.style.color = '#065f46'; fb.style.border = '1px solid #86efac';
+        fb.textContent = '✓ تم ربط سحابة المدرسة الخاصة بنجاح! جاري فتح البرنامج...';
+        setTimeout(() => {
+          document.getElementById('mandatory-cloud-gate').classList.remove('open');
+          refreshAllUI();
+        }, 700);
+      } else {
+        fb.style.background = '#fef2f2'; fb.style.color = '#991b1b'; fb.style.border = '1px solid #fecaca';
+        fb.textContent = '✗ ' + ((syncRes && syncRes.message) || 'تعذر المزامنة الأولى مع السحابة');
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  window.lockApp = function () {
+    exitExcellenceFullscreen();
+    document.getElementById('lock-screen').classList.remove('hidden');
+    applySavedDesktopPinForRole(selectedLoginRole === 'multidevice' ? 'admin' : selectedLoginRole);
+  };
+
+  window.exitApp = async function () {
+    if (await appConfirm('هل ترغب في إغلاق برنامج الصعود للقمة؟ (جميع بياناتك محفوظة تلقائياً)', 'إغلاق البرنامج')) {
+      saveData(true);
+      if (window.electronAPI && window.electronAPI.quitApp) window.electronAPI.quitApp();
+      else window.close();
+    }
+  };
+
+  function applyRoleVisibility() {
+    const badge = document.getElementById('sidebar-role-badge');
+    if (badge) {
+      const icon = currentSession.role === 'admin' ? 'fa-user-shield' : getJobTitleMeta(currentSession.jobTitle).icon;
+      badge.innerHTML = `<i class="fas ${icon}"></i> <span>${escapeHtml(currentSession.userName)}</span>`;
+    }
+    document.querySelectorAll('.nav-item[data-roles]').forEach((item) => {
+      const allowed = (item.getAttribute('data-roles') || '').split(',');
+      item.classList.toggle('hidden-role', !allowed.includes(currentSession.role));
+    });
+    document.querySelectorAll('.btn-admin-wipe').forEach((btn) => {
+      btn.style.display = currentSession.role === 'admin' ? 'inline-flex' : 'none';
+    });
+    const archBtn = document.getElementById('btn-header-archive');
+    if (archBtn) archBtn.style.display = currentSession.role === 'admin' ? 'inline-flex' : 'none';
+  }
+
+  window.switchTab = function (tabId) {
+    if (tabId !== 'excellence-screen') exitExcellenceFullscreen();
+
+    document.querySelectorAll('.tab-section').forEach((sec) => sec.classList.remove('active'));
+    const target = document.getElementById(`tab-${tabId}`);
+    if (target) target.classList.add('active');
+
+    document.querySelectorAll('.nav-item[data-tab]').forEach((item) => {
+      item.classList.toggle('active', item.getAttribute('data-tab') === tabId);
+    });
+
+    if (checkMandatoryPrivateCloudGate(tabId)) return;
+
+    if (tabId === 'dashboard') renderDashboard();
+    else if (tabId === 'excellence-screen') renderExcellenceScreen();
+    else if (tabId === 'students') renderStudentsTab();
+    else if (tabId === 'teachers') renderTeachersTab();
+    else if (tabId === 'points') renderPointsTab();
+    else if (tabId === 'excellence-rules') renderExcellenceRulesTab();
+    else if (tabId === 'reports') renderReportsTab();
+    else if (tabId === 'archive') renderArchiveTab();
+    else if (tabId === 'settings') renderSettingsTab();
+    else if (tabId === 'subscription') updateSubscriptionUI();
+
+    if (navigator.onLine && appData.center.autoSync && !syncInProgress && window.QamahCloud.isCloudReady(appData.center)) {
+      if (!['settings', 'archive', 'user-guide', 'subscription'].includes(tabId)) {
+        triggerCloudSync(false, false);
+      }
+    }
+  };
+
+  // =========================================================================
+  // 4. الهوية والترويسة
+  // =========================================================================
+  function applyThemeAndHeader() {
+    const g = appData.center.gender === 'girls' ? 'girls' : 'boys';
+    document.documentElement.className = g === 'girls' ? 'theme-girls' : 'theme-boys';
+    document.body.classList.toggle('theme-girls', g === 'girls');
+    document.body.classList.toggle('theme-boys', g === 'boys');
+
+    const progName = appData.center.name || 'الصعود للقمة';
+    const schoolName = appData.center.organization || 'نظام التميز الطلابي للمدارس';
+    const supName = appData.center.generalSupervisor || 'المشرف العام';
+    const logoSrc = appData.center.logo || 'icon.png';
+
+    document.title = `${progName} — ${schoolName}`;
+    document.getElementById('top-center-name').textContent = progName;
+    document.getElementById('top-center-org').textContent = `${schoolName} — ${g === 'girls' ? 'مدارس البنات' : 'مدارس البنين'}`;
+    document.getElementById('top-center-code-badge').textContent = `رمز المدرسة: ${appData.center.centerCode}`;
+    document.getElementById('top-center-logo').src = logoSrc;
+
+    const sbLogo = document.getElementById('sidebar-brand-logo');
+    const sbProg = document.getElementById('sidebar-program-name');
+    const sbSch = document.getElementById('sidebar-school-name');
+    if (sbLogo) sbLogo.src = logoSrc;
+    if (sbProg) sbProg.textContent = progName;
+    if (sbSch) sbSch.textContent = schoolName;
+
+    if (currentSession.role === 'admin') {
+      currentSession.userName = supName;
+      const roleBadge = document.getElementById('sidebar-role-badge');
+      if (roleBadge) roleBadge.innerHTML = `<i class="fas fa-user-shield"></i> <span>${escapeHtml(supName)}</span>`;
+    }
+
+    const setLogo = document.getElementById('set-logo-preview');
+    if (setLogo) setLogo.src = logoSrc;
+
+    const topHijri = document.getElementById('top-hijri-date-badge');
+    if (topHijri) topHijri.innerHTML = `<i class="fas fa-calendar-day"></i> ${escapeHtml(formatHijriDate(todayStr(), true))}`;
+    const setHijriPrev = document.getElementById('set-hijri-preview');
+    if (setHijriPrev) setHijriPrev.textContent = formatHijriDate(todayStr(), true);
+
+    updateCloudStatusIndicators();
+  }
+
+  function getUniqueGrades() {
+    const set = new Set();
+    (appData.circles || []).forEach((c) => { if (c.grade) set.add(c.grade); });
+    (appData.students || []).forEach((s) => { if (s.grade) set.add(s.grade); });
+    return Array.from(set);
+  }
+
+  function getUniqueClassesForGrade(grade) {
+    const set = new Set();
+    (appData.circles || []).forEach((c) => {
+      if (!grade || grade === 'all' || c.grade === grade) { if (c.className) set.add(c.className); }
+    });
+    (appData.students || []).forEach((s) => {
+      if (!grade || grade === 'all' || s.grade === grade) { if (s.className) set.add(s.className); }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ar', { numeric: true }));
+  }
+
+  function refreshAllUI() {
+    applyThemeAndHeader();
+    const activeSec = document.querySelector('.tab-section.active');
+    const activeId = activeSec ? activeSec.id.replace('tab-', '') : 'dashboard';
+    if (activeId === 'dashboard') renderDashboard();
+    else if (activeId === 'excellence-screen') renderExcellenceScreen();
+    else if (activeId === 'students') renderStudentsTab();
+    else if (activeId === 'teachers') renderTeachersTab();
+    else if (activeId === 'points') renderPointsTab();
+    else if (activeId === 'excellence-rules') renderExcellenceRulesTab();
+    else if (activeId === 'reports') renderReportsTab();
+    else if (activeId === 'archive') renderArchiveTab();
+    else if (activeId === 'settings') renderSettingsTab();
+    else if (activeId === 'subscription') updateSubscriptionUI();
+  }
+
+  // =========================================================================
+  // 5. لوحة التحكم
+  // =========================================================================
+  window.renderDashboard = function () {
+    const sel = document.getElementById('dash-grade-filter');
+    const prev = sel ? sel.value : 'all';
+    if (sel) {
+      let opts = '<option value="all">جميع الصفوف والفصول</option>';
+      getUniqueGrades().forEach((g) => { opts += `<option value="grade:${escapeHtml(g)}">صف: ${escapeHtml(g)}</option>`; });
+      (appData.circles || []).forEach((c) => { opts += `<option value="cls:${escapeHtml(c.id)}">${escapeHtml(c.grade)} - فصل ${escapeHtml(c.className)}</option>`; });
+      sel.innerHTML = opts;
+      if (Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+    }
+
+    const filterVal = sel ? sel.value : 'all';
+    const filteredStudents = (appData.students || []).filter((s) => {
+      if (filterVal === 'all') return true;
+      if (filterVal.startsWith('grade:')) return s.grade === filterVal.slice(6);
+      if (filterVal.startsWith('cls:')) return (s.classId || s.circleId) === filterVal.slice(4);
+      return true;
+    });
+
+    let totalPos = 0, totalNeg = 0;
+    const ranked = filteredStudents.map((s) => {
+      const st = getStudentPointStats(s.id);
+      totalPos += st.positive;
+      totalNeg += st.negative;
+      return { student: s, stats: st };
+    }).sort((a, b) => b.stats.net - a.stats.net || a.student.name.localeCompare(b.student.name, 'ar'));
+
+    document.getElementById('stat-students').textContent = filteredStudents.length;
+    document.getElementById('stat-classes-sub').textContent = `الصفوف والفصول: ${(appData.circles || []).length}`;
+    document.getElementById('stat-staff').textContent = (appData.teachers || []).length;
+    const teachersOnly = (appData.teachers || []).filter((t) => (t.jobTitle || 'teacher') === 'teacher').length;
+    const leadersCount = (appData.teachers || []).length - teachersOnly;
+    document.getElementById('stat-staff-sub').textContent = `معلمون: ${teachersOnly} | إدارة وتوجيه: ${leadersCount}`;
+    document.getElementById('stat-pos-points').textContent = `+${totalPos}`;
+    document.getElementById('stat-neg-points-sub').textContent = `النقاط السلبية: ${totalNeg}`;
+    document.getElementById('stat-net-points').textContent = totalPos + totalNeg;
+    document.getElementById('stat-top-student-sub').textContent = ranked.length > 0 ? `المتصدر: ${ranked[0].student.name} (${ranked[0].stats.net})` : 'المتصدر: ---';
+
+    const lbBody = document.getElementById('dash-leaderboard-tbody');
+    const top10 = ranked.slice(0, 10);
+    lbBody.innerHTML = top10.length === 0
+      ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1.4rem;">لا يوجد طلاب بعد — ابدأ باستيراد الطلاب من نظام نور.</td></tr>'
+      : top10.map((r, i) => {
+          const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
+          return `
+            <tr>
+              <td><strong style="font-size:1rem;">${medal}</strong></td>
+              <td><strong>${escapeHtml(r.student.name)}</strong></td>
+              <td>${escapeHtml(r.student.grade || '---')}</td>
+              <td>${escapeHtml(r.student.className || '---')}</td>
+              <td><span class="badge badge-success">+${r.stats.positive}</span></td>
+              <td><span class="badge badge-danger">${r.stats.negative}</span></td>
+              <td><span class="badge badge-gold" style="font-size:0.86rem;">${r.stats.net} نقطة</span></td>
+              <td style="text-align:center;">
+                <button type="button" class="btn btn-sm btn-gold-sm" onclick="sendSingleStudentCert('${r.student.id}', ${i + 1})"><i class="fab fa-whatsapp"></i> شهادة PDF</button>
+              </td>
+            </tr>`;
+        }).join('');
+
+    // ترتيب الفصول
+    const classStats = (appData.circles || []).map((c) => {
+      const cStds = (appData.students || []).filter((s) => (s.classId || s.circleId) === c.id);
+      const sum = cStds.reduce((acc, s) => acc + getStudentPointStats(s.id).net, 0);
+      const avg = cStds.length > 0 ? Math.round((sum / cStds.length) * 10) / 10 : 0;
+      return { cls: c, count: cStds.length, sum, avg };
+    }).sort((a, b) => b.sum - a.sum);
+
+    const clsBody = document.getElementById('dash-classes-summary-tbody');
+    clsBody.innerHTML = classStats.length === 0
+      ? '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:1rem;">لا توجد فصول بعد.</td></tr>'
+      : classStats.map((x, idx) => `
+          <tr>
+            <td>${idx + 1}</td>
+            <td><strong>${escapeHtml(x.cls.grade)} - فصل ${escapeHtml(x.cls.className)}</strong></td>
+            <td>${x.count}</td>
+            <td><span class="badge badge-gold">${x.sum}</span></td>
+            <td>${x.avg}</td>
+          </tr>`).join('');
+
+    // أحدث الحركات
+    const recent = getActivePointLogs()
+      .slice()
+      .sort((a, b) => (b.createdAt || b.date || '').localeCompare(a.createdAt || a.date || ''))
+      .slice(0, 15);
+    const recBody = document.getElementById('dash-recent-logs-tbody');
+    recBody.innerHTML = recent.length === 0
+      ? '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:1rem;">لا توجد حركات تقييم مسجلة بعد.</td></tr>'
+      : recent.map((p) => {
+          const st = (appData.students || []).find((s) => s.id === p.studentId);
+          const val = Number(p.points) || 0;
+          return `
+            <tr>
+              <td><strong>${escapeHtml(st ? st.name : 'طالب')}</strong></td>
+              <td>${escapeHtml(p.criteriaName || p.note || 'تقييم')}</td>
+              <td><span class="badge ${val >= 0 ? 'badge-success' : 'badge-danger'}">${val >= 0 ? '+' + val : val}</span></td>
+              <td style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(p.recordedBy || '---')}</td>
+            </tr>`;
+        }).join('');
+  };
+
+  // =========================================================================
+  // 6. شاشة التميز التفاعلية المباشرة (أوائل 20 طالب + ملء الشاشة + تصغير)
+  // =========================================================================
+  function startScreenClock() {
+    if (screenClockTimer) clearInterval(screenClockTimer);
+    const updateClock = () => {
+      const el = document.getElementById('exc-screen-clock');
+      if (el) {
+        const now = new Date();
+        el.textContent = now.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+    };
+    updateClock();
+    screenClockTimer = setInterval(updateClock, 1000);
+  }
+
+  window.renderExcellenceScreen = function () {
+    const logo = document.getElementById('exc-screen-logo');
+    if (logo) logo.src = appData.center.logo || 'icon.png';
+    const titleEl = document.getElementById('exc-screen-title');
+    if (titleEl) titleEl.textContent = `${appData.center.name || 'الصعود للقمة'} — لوحة فرسان التميز (الأوائل 20)`;
+    const schEl = document.getElementById('exc-screen-school');
+    if (schEl) schEl.textContent = appData.center.organization || 'المدرسة';
+    const hijriEl = document.getElementById('exc-screen-hijri');
+    if (hijriEl) hijriEl.textContent = formatHijriDate(todayStr(), true);
+
+    const gSel = document.getElementById('exc-screen-grade-filter');
+    if (gSel) {
+      const prev = gSel.value || 'all';
+      let opts = '<option value="all">جميع طلاب المدرسة</option>';
+      getUniqueGrades().forEach((g) => { opts += `<option value="grade:${escapeHtml(g)}">صف: ${escapeHtml(g)}</option>`; });
+      (appData.circles || []).forEach((c) => { opts += `<option value="cls:${escapeHtml(c.id)}">${escapeHtml(c.grade)} - فصل ${escapeHtml(c.className)}</option>`; });
+      gSel.innerHTML = opts;
+      if (Array.from(gSel.options).some((o) => o.value === prev)) gSel.value = prev;
+    }
+
+    const filterVal = gSel ? gSel.value : 'all';
+    const list = (appData.students || []).filter((s) => {
+      if (filterVal === 'all') return true;
+      if (filterVal.startsWith('grade:')) return s.grade === filterVal.slice(6);
+      if (filterVal.startsWith('cls:')) return (s.classId || s.circleId) === filterVal.slice(4);
+      return true;
+    }).map((s) => ({
+      student: s,
+      stats: getStudentPointStats(s.id)
+    })).sort((a, b) => b.stats.net - a.stats.net || a.student.name.localeCompare(b.student.name, 'ar')).slice(0, 20);
+
+    const podiumArea = document.getElementById('exc-podium-area');
+    const restArea = document.getElementById('exc-rest-area');
+    const emptyArea = document.getElementById('exc-empty-area');
+
+    if (list.length === 0) {
+      podiumArea.innerHTML = '';
+      restArea.innerHTML = '';
+      emptyArea.style.display = 'block';
+      return;
+    }
+    emptyArea.style.display = 'none';
+
+    const getDeltaBadge = (stId, net) => {
+      if (!lastScreenScores.has(stId)) return { cls: '', html: '' };
+      const diff = net - lastScreenScores.get(stId);
+      if (diff > 0) return { cls: 'delta-up', html: `<span style="background:#10b981;color:#fff;padding:1px 7px;border-radius:999px;font-size:0.74rem;font-weight:900;margin-right:4px;">▲ +${diff}</span>` };
+      if (diff < 0) return { cls: 'delta-down', html: `<span style="background:#ef4444;color:#fff;padding:1px 7px;border-radius:999px;font-size:0.74rem;font-weight:900;margin-right:4px;">▼ ${diff}</span>` };
+      return { cls: '', html: '' };
+    };
+
+    const top3 = list.slice(0, 3);
+    // ترتيب المنصة: الثاني (يمين) - الأول (منتصف مرتفع) - الثالث (يسار)
+    const podiumOrder = [
+      top3[1] ? { item: top3[1], rank: 2, crown: '🥈', label: 'المركز الثاني', tagBg: '#cbd5e1', tagCol: '#0f172a' } : null,
+      top3[0] ? { item: top3[0], rank: 1, crown: '👑', label: 'فارس القمة — المركز الأول', tagBg: '#fbbf24', tagCol: '#0f172a' } : null,
+      top3[2] ? { item: top3[2], rank: 3, crown: '🥉', label: 'المركز الثالث', tagBg: '#d97706', tagCol: '#fff' } : null
+    ];
+
+    podiumArea.innerHTML = podiumOrder.map((p) => {
+      if (!p) return '<div></div>';
+      const st = p.item.student;
+      const d = getDeltaBadge(st.id, p.item.stats.net);
+      return `
+        <div class="podium-card rank-${p.rank} ${d.cls}">
+          <div class="podium-crown">${p.crown}</div>
+          <span class="podium-rank-tag" style="background:${p.tagBg};color:${p.tagCol};">${p.label}</span>
+          <div class="podium-name">${escapeHtml(st.name)} ${d.html}</div>
+          <div class="podium-class">${escapeHtml(getStudentClassLabel(st))}</div>
+          <div class="podium-score"><i class="fas fa-star" style="color:#fbbf24;font-size:1rem;"></i> ${p.item.stats.net} <span style="font-size:0.78rem;font-weight:700;color:#fef3c7;">نقطة</span></div>
+        </div>`;
+    }).join('');
+
+    const rest = list.slice(3, 20);
+    restArea.innerHTML = rest.map((item, i) => {
+      const rank = i + 4;
+      const st = item.student;
+      const d = getDeltaBadge(st.id, item.stats.net);
+      return `
+        <div class="exc-row-card ${d.cls}">
+          <div style="display:flex;align-items:center;gap:0.65rem;min-width:0;">
+            <div class="exc-row-rank">${rank}</div>
+            <div style="min-width:0;">
+              <div style="font-weight:900;font-size:0.96rem;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(st.name)} ${d.html}</div>
+              <div style="font-size:0.76rem;color:#93c5fd;font-weight:700;">${escapeHtml(getStudentClassLabel(st))}</div>
+            </div>
+          </div>
+          <div class="exc-row-pts">${item.stats.net}</div>
+        </div>`;
+    }).join('');
+
+    // تحديث ذاكرة النقاط للمقارنة اللحظية القادمة
+    const nextScores = new Map();
+    list.forEach((x) => nextScores.set(x.student.id, x.stats.net));
+    lastScreenScores = nextScores;
+  };
+
+  window.toggleExcellenceFullscreen = function () {
+    const shell = document.getElementById('excellence-screen-container');
+    if (!shell) return;
+    shell.classList.add('is-fullscreen');
+    const btnFull = document.getElementById('btn-exc-fullscreen');
+    const btnMin = document.getElementById('btn-exc-minimize');
+    if (btnFull) btnFull.style.display = 'none';
+    if (btnMin) btnMin.style.display = 'inline-flex';
+    try {
+      if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } catch (e) {}
+  };
+
+  window.exitExcellenceFullscreen = function () {
+    const shell = document.getElementById('excellence-screen-container');
+    if (shell) shell.classList.remove('is-fullscreen');
+    const btnFull = document.getElementById('btn-exc-fullscreen');
+    const btnMin = document.getElementById('btn-exc-minimize');
+    if (btnFull) btnFull.style.display = 'inline-flex';
+    if (btnMin) btnMin.style.display = 'none';
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    } catch (e) {}
+  };
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const shell = document.getElementById('excellence-screen-container');
+      if (shell && shell.classList.contains('is-fullscreen')) {
+        exitExcellenceFullscreen();
+      }
+    }
+  });
+
+  // =========================================================================
+  // 7. بيانات الطلاب واستيراد نور وبوابة ولي الأمر
+  // =========================================================================
+  window.onStudentGradeFilterChange = function () {
+    const grade = document.getElementById('std-grade-filter').value;
+    const cSel = document.getElementById('std-class-filter');
+    let html = '<option value="all">جميع الفصول</option>';
+    getUniqueClassesForGrade(grade).forEach((cl) => { html += `<option value="${escapeHtml(cl)}">فصل ${escapeHtml(cl)}</option>`; });
+    cSel.innerHTML = html;
+    renderStudentsTab();
+  };
+
+  window.renderStudentsTab = function () {
+    syncGuardianAccountsFromStudents(true);
+    const gSel = document.getElementById('std-grade-filter');
+    const prevG = gSel.value || 'all';
+    const grades = getUniqueGrades();
+    gSel.innerHTML = '<option value="all">جميع الصفوف</option>' + grades.map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+    if (Array.from(gSel.options).some((o) => o.value === prevG)) gSel.value = prevG;
+
+    const pills = document.getElementById('std-grade-pills');
+    if (pills) {
+      pills.innerHTML = `<button type="button" class="circle-pill ${gSel.value === 'all' ? 'active' : ''}" onclick="document.getElementById('std-grade-filter').value='all';onStudentGradeFilterChange()">الكل (${appData.students.length})</button>` +
+        grades.map((g) => {
+          const cnt = appData.students.filter((s) => s.grade === g).length;
+          return `<button type="button" class="circle-pill ${gSel.value === g ? 'active' : ''}" onclick="document.getElementById('std-grade-filter').value='${escapeHtml(g)}';onStudentGradeFilterChange()">${escapeHtml(g)} (${cnt})</button>`;
+        }).join('');
+    }
+
+    const q = (document.getElementById('std-search-input').value || '').trim().toLowerCase();
+    const gFilter = gSel.value || 'all';
+    const cFilter = document.getElementById('std-class-filter').value || 'all';
+    const sortBy = document.getElementById('std-sort-select').value || 'name';
+
+    let list = (appData.students || []).filter((s) => {
+      if (gFilter !== 'all' && s.grade !== gFilter) return false;
+      if (cFilter !== 'all' && s.className !== cFilter) return false;
+      if (q) {
+        const hay = `${s.name} ${s.nationalId || ''} ${s.grade || ''} ${s.className || ''} ${s.guardianPhone || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (sortBy === 'points') list.sort((a, b) => getStudentPointStats(b.id).net - getStudentPointStats(a.id).net);
+    else if (sortBy === 'grade') list.sort((a, b) => `${a.grade}_${a.className}`.localeCompare(`${b.grade}_${b.className}`, 'ar', { numeric: true }) || a.name.localeCompare(b.name, 'ar'));
+    else list.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+
+    document.getElementById('std-count-badge').textContent = `${list.length} طالب`;
+
+    // عدّ الإخوة لنفس رقم الجوال
+    const sibCount = new Map();
+    (appData.students || []).forEach((s) => {
+      const pk = normalizePhoneKey(s.guardianPhone);
+      if (pk) sibCount.set(pk, (sibCount.get(pk) || 0) + 1);
+    });
+
+    const tbody = document.getElementById('students-tbody');
+    tbody.innerHTML = list.length === 0
+      ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1.5rem;">لا يوجد طلاب مطابقون. يمكنك استيراد ملف إكسل من نظام نور أو إضافة طالب يدوياً.</td></tr>'
+      : list.map((s, idx) => {
+          const st = getStudentPointStats(s.id);
+          const pk = normalizePhoneKey(s.guardianPhone);
+          const acc = pk ? appData.guardianAccounts[pk] : null;
+          const sibs = pk ? (sibCount.get(pk) || 1) : 1;
+          return `
+            <tr>
+              <td>${idx + 1}</td>
+              <td><strong>${escapeHtml(s.name)}</strong></td>
+              <td dir="ltr" style="font-family:monospace;">${escapeHtml(s.nationalId || '---')}</td>
+              <td>${escapeHtml(s.grade || '---')}</td>
+              <td><span class="badge badge-info">فصل ${escapeHtml(s.className || '1')}</span></td>
+              <td>
+                <div dir="ltr" style="font-family:monospace;font-weight:700;">${escapeHtml(s.guardianPhone || '---')}</div>
+                ${acc ? `<span class="badge badge-purple" style="margin-top:2px;font-size:0.7rem;">رمز ولي الأمر: ${escapeHtml(acc.pin)}${sibs > 1 ? ` (${sibs} أبناء)` : ''}</span>` : ''}
+              </td>
+              <td><span class="badge badge-gold" style="font-size:0.86rem;">${st.net} نقطة</span></td>
+              <td style="text-align:center;white-space:nowrap;">
+                ${pk ? `<button type="button" class="btn btn-sm btn-success" style="background:#6d28d9;" onclick="sendGuardianLoginWhatsApp('${pk}')" title="إرسال تطبيق ولي الأمر عبر واتساب"><i class="fab fa-whatsapp"></i> ولي الأمر</button>
+                <button type="button" class="btn btn-sm btn-outline" onclick="openGuardianQrModal('${pk}')" title="باركود ولي الأمر"><i class="fas fa-qrcode"></i></button>` : ''}
+                <button type="button" class="btn btn-sm btn-outline" onclick="openStudentModal('${s.id}')" title="تعديل"><i class="fas fa-edit"></i></button>
+                <button type="button" class="btn btn-sm btn-danger" onclick="deleteStudent('${s.id}')" title="حذف"><i class="fas fa-trash"></i></button>
+              </td>
+            </tr>`;
+        }).join('');
+  };
+
+  window.openStudentModal = function (id) {
+    const s = id ? appData.students.find((x) => x.id === id) : null;
+    document.getElementById('modal-student-title').textContent = s ? 'تعديل بيانات الطالب' : 'إضافة طالب جديد';
+    document.getElementById('std-id').value = s ? s.id : '';
+    document.getElementById('std-name').value = s ? s.name : '';
+    document.getElementById('std-nid').value = s ? (s.nationalId || '') : '';
+    document.getElementById('std-grade').value = s ? (s.grade || '') : '';
+    document.getElementById('std-class-name').value = s ? (s.className || '1') : '1';
+    document.getElementById('std-phone').value = s ? (s.guardianPhone || '') : '';
+    document.getElementById('std-notes').value = s ? (s.notes || '') : '';
+    document.getElementById('std-send-parent-wa').checked = false;
+    openModal('modal-student');
+  };
+
+  window.saveStudent = function () {
+    const id = document.getElementById('std-id').value;
+    const name = (document.getElementById('std-name').value || '').trim();
+    const nid = toWesternDigits(document.getElementById('std-nid').value || '').replace(/[^\d]/g, '');
+    const grade = (document.getElementById('std-grade').value || '').trim();
+    const className = toWesternDigits(document.getElementById('std-class-name').value || '1').replace(/^فصل\s*/i, '').trim() || '1';
+    const phone = normalizeSaudiPhone(document.getElementById('std-phone').value || '');
+    const notes = (document.getElementById('std-notes').value || '').trim();
+    const sendWa = document.getElementById('std-send-parent-wa').checked;
+
+    if (!name) return showToast('يرجى إدخال اسم الطالب', 'warning');
+    if (!grade) return showToast('يرجى إدخال الصف الدراسي', 'warning');
+    if (nid && nid.length !== 10) return showToast('رقم الهوية الوطنية يجب أن يكون 10 أرقام (أو اتركه فارغاً)', 'warning');
+    if (!phone || phone.length !== 10) return showToast('جوال ولي الأمر يجب أن يكون 10 أرقام (يبدأ بـ 05)', 'warning');
+
+    const cls = ensureClassExists(grade, className);
+    if (id) {
+      const ex = appData.students.find((x) => x.id === id);
+      if (ex) Object.assign(ex, { name, nationalId: nid, grade: cls.grade, className: cls.className, classId: cls.id, circleId: cls.id, guardianPhone: phone, notes });
+    } else {
+      appData.students.push({
+        id: generateId('std'),
+        name, nationalId: nid, grade: cls.grade, className: cls.className,
+        classId: cls.id, circleId: cls.id, guardianPhone: phone, notes, active: true
+      });
+    }
+    syncGuardianAccountsFromStudents(true);
+    saveData();
+    closeModal('modal-student');
+    renderStudentsTab();
+    showToast('تم حفظ بيانات الطالب بنجاح ✓', 'success');
+
+    if (sendWa) {
+      const pk = normalizePhoneKey(phone);
+      if (pk) setTimeout(() => sendGuardianLoginWhatsApp(pk), 250);
+    }
+  };
+
+  window.deleteStudent = async function (id) {
+    const s = appData.students.find((x) => x.id === id);
+    if (!s) return;
+    if (!(await appConfirm(`هل تريد حذف الطالب (${s.name}) نهائياً؟`, 'حذف طالب'))) return;
+    appData.students = appData.students.filter((x) => x.id !== id);
+    appData.pointLogs = appData.pointLogs.filter((p) => p.studentId !== id);
+    saveData();
+    renderStudentsTab();
+    showToast('تم حذف الطالب بنجاح', 'info');
+  };
+
+  // محرك استيراد إكسل نظام نور الذكي (يدعم عدة أوراق عمل وترويسات نور)
+  function normalizeHeaderText(val) {
+    return String(val || '').trim().replace(/[\u064B-\u065F\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/\s+/g, '');
+  }
+
+  function resolveExactGradeName(rawText, stage) {
+    const s = String(rawText || '').trim();
+    if (!s) return '';
+    const norm = s.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
+    const stageSuffix = stage === 'intermediate' ? 'المتوسط' : stage === 'secondary' ? 'الثانوي' : 'الابتدائي';
+    const ordinals = [
+      { keys: ['الاول', 'اول', '1'], name: 'الأول' },
+      { keys: ['الثاني', 'ثاني', '2'], name: 'الثاني' },
+      { keys: ['الثالث', 'ثالث', '3'], name: 'الثالث' },
+      { keys: ['الرابع', 'رابع', '4'], name: 'الرابع' },
+      { keys: ['الخامس', 'خامس', '5'], name: 'الخامس' },
+      { keys: ['السادس', 'سادس', '6'], name: 'السادس' }
+    ];
+    let detectedStage = '';
+    if (norm.includes('ابتدا')) detectedStage = 'الابتدائي';
+    else if (norm.includes('متوسط')) detectedStage = 'المتوسط';
+    else if (norm.includes('ثانو')) detectedStage = 'الثانوي';
+
+    for (const o of ordinals) {
+      for (const k of o.keys) {
+        if (norm.includes(k)) {
+          return `${o.name} ${detectedStage || stageSuffix}`;
+        }
+      }
+    }
+    if (s.length <= 35 && !norm.includes('اسم') && !norm.includes('هويه') && !norm.includes('جوال') && !norm.includes('المرحله')) {
+      return s;
+    }
+    return '';
+  }
+
+  function detectNoorStructure(rawRows, activeStage) {
+    let bestRowIdx = -1, bestScore = -1;
+    let bestCols = { name: -1, id: -1, phone: -1, grade: -1, className: -1 };
+    let metaGrade = '', metaClass = '';
+
+    for (let r = 0; r < rawRows.length; r++) {
+      const row = rawRows[r] || [];
+      const rowText = row.join(' ');
+
+      if (!metaGrade && r < 15) {
+        for (let c = 0; c < row.length; c++) {
+          const val = String(row[c] || '').trim();
+          if (val && /(الصف|الأول|الثاني|الثالث|الرابع|الخامس|السادس|الابتدائي|المتوسط|الثانوي)/.test(val) && !val.includes('الطالب')) {
+            const g = resolveExactGradeName(val, activeStage);
+            if (g) { metaGrade = g; break; }
+          }
+        }
+      }
+      if (!metaClass && r < 15) {
+        const cm = rowText.match(/(?:الفصل|الشعبة|شعبة)[\s:/-]+([0-9٠-٩a-zA-Z\u0621-\u064A]+)/);
+        if (cm) metaClass = toWesternDigits(cm[1]).trim();
+      }
+
+      let score = 0;
+      const cols = { name: -1, id: -1, phone: -1, grade: -1, className: -1 };
+      for (let c = 0; c < row.length; c++) {
+        const norm = normalizeHeaderText(row[c]);
+        if (!norm) continue;
+        if (cols.name === -1 && (norm.includes('اسمالطالب') || norm.includes('اسمالطالبه') || norm === 'الاسم' || norm === 'الاسمالكامل' || norm === 'الطالب' || norm === 'الطالبه')) {
+          cols.name = c; score += 30;
+        } else if (cols.id === -1 && (norm.includes('السجلالمدني') || norm.includes('رقمالسجل') || norm.includes('الهويه') || norm.includes('هويه') || norm.includes('الاقامه') || norm.includes('رقمالطالب'))) {
+          cols.id = c; score += 15;
+        } else if (cols.grade === -1 && (norm === 'الصف' || norm.includes('الصفالدراسي') || norm === 'صف')) {
+          cols.grade = c; score += 15;
+        } else if (cols.className === -1 && (norm === 'الفصل' || norm === 'فصل' || norm === 'الشعبه' || norm === 'شعبه' || norm.includes('اسمالفصل'))) {
+          cols.className = c; score += 15;
+        } else if (cols.phone === -1 && (norm.includes('جوال') || norm.includes('هاتف') || norm.includes('موبايل') || norm.includes('واتساب') || norm.includes('التواصل'))) {
+          cols.phone = c; score += 15;
+        }
+      }
+      if (cols.name !== -1 && score > bestScore) {
+        bestScore = score; bestRowIdx = r; bestCols = cols;
+      }
+    }
+    return { headerRowIndex: bestRowIdx, cols: bestCols, metaGrade, metaClass };
+  }
+
+  window.importNoorStudentsExcel = function (ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    if (typeof XLSX === 'undefined') return showToast('مكتبة قراءة الإكسل غير محملة!', 'error');
+
+    const reader = new FileReader();
+    reader.onload = function (e) {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+        const stage = appData.center.stage || 'elementary';
+        const fallbackStageGrade = stage === 'intermediate' ? 'الأول المتوسط' : stage === 'secondary' ? 'الأول الثانوي' : 'الأول الابتدائي';
+        let added = 0, updated = 0;
+
+        wb.SheetNames.forEach((sheetName) => {
+          const sheet = wb.Sheets[sheetName];
+          if (!sheet) return;
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          if (!rows || rows.length === 0) return;
+
+          const detected = detectNoorStructure(rows, stage);
+          if (detected.headerRowIndex === -1 || detected.cols.name === -1) return;
+
+          const cols = detected.cols;
+          const sheetGrade = detected.metaGrade || resolveExactGradeName(sheetName, stage) || fallbackStageGrade;
+          const sheetClass = detected.metaClass || '1';
+
+          for (let r = detected.headerRowIndex + 1; r < rows.length; r++) {
+            const row = rows[r] || [];
+            const name = String(row[cols.name] || '').trim().replace(/\s+/g, ' ');
+            if (!name || name.length < 3 || normalizeHeaderText(name).includes('اسمالطالب') || name.includes('المجموع') || name.includes('الإجمالي')) continue;
+
+            const nid = cols.id !== -1 ? toWesternDigits(row[cols.id] || '').replace(/[^\d]/g, '').slice(0, 10) : '';
+            const phone = cols.phone !== -1 ? normalizeSaudiPhone(row[cols.phone] || '') : '';
+            const rawGrade = cols.grade !== -1 ? String(row[cols.grade] || '').trim() : '';
+            const grade = resolveExactGradeName(rawGrade, stage) || rawGrade || sheetGrade;
+            let rawCls = cols.className !== -1 ? String(row[cols.className] || '').trim() : '';
+            rawCls = toWesternDigits(rawCls).replace(/^فصل\s*/i, '').trim() || sheetClass;
+
+            const cls = ensureClassExists(grade, rawCls);
+            let existing = null;
+            if (nid && nid.length >= 9) existing = appData.students.find((s) => s.nationalId === nid);
+            if (!existing) existing = appData.students.find((s) => s.name === name && s.grade === cls.grade && s.className === cls.className);
+
+            if (existing) {
+              existing.name = name;
+              if (nid) existing.nationalId = nid;
+              existing.grade = cls.grade;
+              existing.className = cls.className;
+              existing.classId = cls.id;
+              existing.circleId = cls.id;
+              if (phone) existing.guardianPhone = phone;
+              updated++;
+            } else {
+              appData.students.push({
+                id: generateId('std'),
+                name, nationalId: nid, grade: cls.grade, className: cls.className,
+                classId: cls.id, circleId: cls.id, guardianPhone: phone, notes: '', active: true
+              });
+              added++;
+            }
+          }
+        });
+
+        if (added === 0 && updated === 0) {
+          showToast('لم يتم العثور على صفوف طلاب صالحة في ملف الإكسل — تأكد من وجود عمود اسم الطالب.', 'warning');
+          return;
+        }
+        syncGuardianAccountsFromStudents(true);
+        saveData();
+        renderStudentsTab();
+        showToast(`تم استيراد بيانات نور بنجاح: إضافة ${added} طالب وتحديث ${updated} طالب ✓`, 'success');
+      } catch (err) {
+        showToast('تعذر قراءة ملف الإكسل: ' + err.message, 'error');
+      } finally {
+        ev.target.value = '';
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
+  window.downloadStudentsTemplate = function () {
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['اسم الطالب', 'الهوية الوطنية', 'الصف', 'الفصل', 'جوال ولي الأمر'],
+      ['أحمد محمد العتيبي', '1102345678', 'الأول المتوسط', '1', '0551234567'],
+      ['خالد سعد القحطاني', '1109876543', 'الثاني المتوسط', '2', '0559876543']
+    ]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'الطلاب');
+    XLSX.writeFile(wb, 'قالب_استيراد_طلاب_نور_الصعود_للقمة.xlsx');
+  };
+
+  // =========================================================================
+  // 8. المعلمون ومنسوبو المدرسة وإسناد الصفوف والفصول
+  // =========================================================================
+  window.renderTeachersTab = function () {
+    const q = (document.getElementById('tch-search-input').value || '').trim().toLowerCase();
+    const roleFilter = document.getElementById('tch-role-filter').value || 'all';
+    const list = (appData.teachers || []).filter((t) => {
+      if (roleFilter !== 'all' && (t.jobTitle || 'teacher') !== roleFilter) return false;
+      if (q && !`${t.name} ${t.phone || ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    document.getElementById('tch-count-badge').textContent = `${list.length} موظف`;
+    const tbody = document.getElementById('teachers-tbody');
+    tbody.innerHTML = list.length === 0
+      ? '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:1.4rem;">لا يوجد معلمون أو منسوبون مضافون بعد.</td></tr>'
+      : list.map((t, idx) => {
+          const jt = getJobTitleMeta(t.jobTitle);
+          const cIds = Array.isArray(t.classIds) ? t.classIds : (Array.isArray(t.circleIds) ? t.circleIds : []);
+          const cNames = cIds.map((cid) => {
+            const c = getClassById(cid);
+            return c ? `${c.grade} (${c.className})` : '';
+          }).filter(Boolean);
+          const classesBadges = cNames.length === 0
+            ? '<span class="badge badge-danger">لم تُسند فصول بعد</span>'
+            : (cNames.length === (appData.circles || []).length && cNames.length > 3)
+              ? `<span class="badge badge-success">جميع فصول المدرسة (${cNames.length})</span>`
+              : cNames.slice(0, 4).map((n) => `<span class="badge badge-info" style="margin:2px;">${escapeHtml(n)}</span>`).join('') + (cNames.length > 4 ? `<span class="badge badge-gold">+${cNames.length - 4} فصول</span>` : '');
+
+          return `
+            <tr>
+              <td>${idx + 1}</td>
+              <td><strong>${escapeHtml(t.name)}</strong></td>
+              <td><span class="badge ${jt.badge}"><i class="fas ${jt.icon}"></i> ${jt.label}</span></td>
+              <td dir="ltr" style="font-family:monospace;">${escapeHtml(t.phone || '---')}</td>
+              <td>${classesBadges}</td>
+              <td><strong style="font-family:monospace;font-size:0.95rem;color:var(--primary);">${escapeHtml(t.pin || '---')}</strong></td>
+              <td style="text-align:center;white-space:nowrap;">
+                <button type="button" class="btn btn-sm btn-success" onclick="sendTeacherLoginWhatsApp('${t.id}')" title="إرسال التطبيق عبر واتساب"><i class="fab fa-whatsapp"></i> إرسال</button>
+                <button type="button" class="btn btn-sm btn-outline" onclick="openTeacherQrModal('${t.id}')" title="باركود الدخول"><i class="fas fa-qrcode"></i></button>
+                <button type="button" class="btn btn-sm btn-outline" onclick="openTeacherModal('${t.id}')" title="تعديل وإسناد الفصول"><i class="fas fa-edit"></i></button>
+                <button type="button" class="btn btn-sm btn-danger" onclick="deleteTeacher('${t.id}')" title="حذف"><i class="fas fa-trash"></i></button>
+              </td>
+            </tr>`;
+        }).join('');
+  };
+
+  window.openTeacherModal = function (id) {
+    const t = id ? appData.teachers.find((x) => x.id === id) : null;
+    document.getElementById('modal-teacher-title').textContent = t ? 'تعديل بيانات الموظف وإسناد الفصول' : 'إضافة معلم / موظف جديد';
+    document.getElementById('tch-id').value = t ? t.id : '';
+    document.getElementById('tch-name').value = t ? t.name : '';
+    document.getElementById('tch-job-title').value = t ? (t.jobTitle || 'teacher') : 'teacher';
+    document.getElementById('tch-phone').value = t ? (t.phone || '') : '';
+    document.getElementById('tch-pin').value = t ? (t.pin || window.generateUniquePin()) : window.generateUniquePin();
+
+    const assigned = new Set(t ? (Array.isArray(t.classIds) ? t.classIds : (t.circleIds || [])) : []);
+    const box = document.getElementById('tch-classes-checkboxes');
+    const classes = (appData.circles || []).slice().sort((a, b) => `${a.grade}_${a.className}`.localeCompare(`${b.grade}_${b.className}`, 'ar', { numeric: true }));
+    if (classes.length === 0) {
+      box.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);font-size:0.83rem;padding:0.8rem;">لا توجد صفوف وفصول بعد — استورد الطلاب من نظام نور أو أضف الفصول من «إدارة الصفوف والفصول».</div>';
+    } else {
+      box.innerHTML = classes.map((c) => `
+        <label style="display:flex;align-items:center;gap:7px;background:#fff;padding:0.45rem 0.65rem;border-radius:0.55rem;border:1px solid var(--border);cursor:pointer;font-size:0.82rem;font-weight:700;">
+          <input type="checkbox" class="tch-class-cb" value="${escapeHtml(c.id)}" ${assigned.has(c.id) ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--primary);">
+          <span>${escapeHtml(c.grade)} — فصل ${escapeHtml(c.className)}</span>
+        </label>`).join('');
+    }
+    openModal('modal-teacher');
+  };
+
+  window.toggleAllTeacherClasses = function (checked) {
+    document.querySelectorAll('.tch-class-cb').forEach((cb) => { cb.checked = checked; });
+  };
+
+  window.saveTeacher = function () {
+    const id = document.getElementById('tch-id').value;
+    const name = (document.getElementById('tch-name').value || '').trim();
+    const jobTitle = document.getElementById('tch-job-title').value || 'teacher';
+    const phone = normalizeSaudiPhone(document.getElementById('tch-phone').value || '');
+    const pin = (document.getElementById('tch-pin').value || '').trim() || window.generateUniquePin();
+    const classIds = Array.from(document.querySelectorAll('.tch-class-cb:checked')).map((cb) => cb.value);
+
+    if (!name) return showToast('يرجى إدخال اسم الموظف أو المعلم', 'warning');
+    if (!phone || phone.length !== 10) return showToast('رقم الجوال يجب أن يكون 10 أرقام (يبدأ بـ 05)', 'warning');
+
+    if (id) {
+      const ex = appData.teachers.find((x) => x.id === id);
+      if (ex) Object.assign(ex, { name, jobTitle, phone, pin, classIds, circleIds: classIds });
+    } else {
+      appData.teachers.push({
+        id: generateId('tch'),
+        name, jobTitle, phone, pin, classIds, circleIds: classIds, active: true
+      });
+    }
+    saveData();
+    closeModal('modal-teacher');
+    renderTeachersTab();
+    showToast('تم حفظ بيانات الموظف وإسناد الفصول بنجاح ✓', 'success');
+  };
+
+  window.deleteTeacher = async function (id) {
+    const t = appData.teachers.find((x) => x.id === id);
+    if (!t) return;
+    if (!(await appConfirm(`هل تريد حذف (${t.name})؟`, 'حذف موظف'))) return;
+    appData.teachers = appData.teachers.filter((x) => x.id !== id);
+    saveData();
+    renderTeachersTab();
+    showToast('تم الحذف بنجاح', 'info');
+  };
+
+  function parseJobTitleArabic(raw) {
+    const s = normalizeHeaderText(raw);
+    if (s.includes('مدير') || s.includes('قائد')) return 'principal';
+    if (s.includes('وكيل')) return 'deputy';
+    if (s.includes('موجه') || s.includes('مرشد')) return 'counselor';
+    if (s.includes('نشاط') || s.includes('رائد')) return 'activity_leader';
+    return 'teacher';
+  }
+
+  window.downloadTeachersTemplate = function () {
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['اسم الموظف', 'الصفة الوظيفية', 'رقم الجوال', 'الصفوف والفصول (اختياري)'],
+      ['عبدالله صالح الحربي', 'معلم', '0551112222', 'الأول المتوسط - 1، الأول المتوسط - 2'],
+      ['سعد ناصر الدوسري', 'وكيل', '0553334444', 'الكل'],
+      ['فهد محمد الزهراني', 'موجه', '0554445555', 'الكل'],
+      ['خالد علي الشهري', 'رائد نشاط', '0556667777', 'الكل'],
+      ['محمد إبراهيم السبيعي', 'مدير', '0558889999', 'الكل']
+    ]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'المعلمون');
+    XLSX.writeFile(wb, 'قالب_المعلمين_والمنسوبين_الصعود_للقمة.xlsx');
+  };
+
+  window.importTeachersExcel = function (ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function (e) {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        let headerRow = 0;
+        let colName = 0, colRole = 1, colPhone = 2, colClasses = 3;
+
+        for (let r = 0; r < Math.min(10, rows.length); r++) {
+          const row = rows[r] || [];
+          const joined = row.map(normalizeHeaderText).join(' ');
+          if (joined.includes('الاسم') || joined.includes('المعلم') || joined.includes('الموظف')) {
+            headerRow = r;
+            colName = -1; colRole = -1; colPhone = -1; colClasses = -1;
+            row.forEach((cell, ci) => {
+              const n = normalizeHeaderText(cell);
+              if (colName === -1 && (n.includes('اسم') || n.includes('معلم') || n.includes('موظف'))) colName = ci;
+              else if (colRole === -1 && (n.includes('صفه') || n.includes('وظيف') || n.includes('مسمي') || n.includes('عمل'))) colRole = ci;
+              else if (colPhone === -1 && (n.includes('جوال') || n.includes('هاتف'))) colPhone = ci;
+              else if (colClasses === -1 && (n.includes('صفوف') || n.includes('فصول') || n.includes('فصل'))) colClasses = ci;
+            });
+            break;
+          }
+        }
+        if (colName === -1) colName = 0;
+
+        let added = 0;
+        for (let r = headerRow + 1; r < rows.length; r++) {
+          const row = rows[r] || [];
+          const name = String(row[colName] || '').trim();
+          if (!name || name.length < 2) continue;
+          const jobTitle = colRole !== -1 ? parseJobTitleArabic(row[colRole]) : 'teacher';
+          const phone = colPhone !== -1 ? normalizeSaudiPhone(row[colPhone]) : '';
+          const rawCls = colClasses !== -1 ? String(row[colClasses] || '').trim() : '';
+
+          let classIds = [];
+          if (rawCls === 'الكل' || rawCls === 'جميع الفصول' || ['principal', 'deputy', 'counselor', 'activity_leader'].includes(jobTitle) && !rawCls) {
+            classIds = (appData.circles || []).map((c) => c.id);
+          } else if (rawCls) {
+            const parts = rawCls.split(/[،,;]+/).map((x) => x.trim()).filter(Boolean);
+            parts.forEach((p) => {
+              const matched = (appData.circles || []).find((c) => p.includes(c.grade) && p.includes(c.className));
+              if (matched) classIds.push(matched.id);
+            });
+          }
+
+          const ex = appData.teachers.find((t) => (phone && t.phone === phone) || t.name === name);
+          if (ex) {
+            ex.jobTitle = jobTitle;
+            if (phone) ex.phone = phone;
+            if (classIds.length > 0) { ex.classIds = classIds; ex.circleIds = classIds; }
+          } else {
+            appData.teachers.push({
+              id: generateId('tch'),
+              name, jobTitle, phone,
+              pin: window.generateUniquePin(),
+              classIds, circleIds: classIds, active: true
+            });
+            added++;
+          }
+        }
+        saveData();
+        renderTeachersTab();
+        showToast(`تم استيراد ${added} موظف/معلم بنجاح ✓`, 'success');
+      } catch (err) {
+        showToast('تعذر قراءة ملف الإكسل: ' + err.message, 'error');
+      } finally {
+        ev.target.value = '';
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
+  // إدارة الصفوف والفصول يدوياً
+  window.openManageClassesModal = function () {
+    renderClassesManageList();
+    openModal('modal-classes');
+  };
+
+  function renderClassesManageList() {
+    const el = document.getElementById('classes-manage-list');
+    const classes = (appData.circles || []).slice().sort((a, b) => `${a.grade}_${a.className}`.localeCompare(`${b.grade}_${b.className}`, 'ar', { numeric: true }));
+    el.innerHTML = classes.length === 0
+      ? '<p style="text-align:center;color:var(--text-muted);padding:1rem;">لا توجد فصول مضافة بعد.</p>'
+      : classes.map((c) => {
+          const cnt = appData.students.filter((s) => (s.classId || s.circleId) === c.id).length;
+          return `
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:0.5rem 0.75rem;border:1px solid var(--border);border-radius:0.65rem;margin-bottom:0.45rem;background:#f8fafc;">
+              <div><strong>${escapeHtml(c.grade)} — فصل ${escapeHtml(c.className)}</strong> <span class="badge badge-info">${cnt} طالب</span></div>
+              <button type="button" class="btn btn-sm btn-danger" onclick="deleteClassManual('${c.id}')"><i class="fas fa-trash"></i></button>
+            </div>`;
+        }).join('');
+  }
+
+  window.addClassManual = function () {
+    const g = (document.getElementById('cls-new-grade').value || '').trim();
+    const c = (document.getElementById('cls-new-name').value || '').trim();
+    if (!g || !c) return showToast('أدخل الصف والفصل أولاً', 'warning');
+    ensureClassExists(g, c);
+    saveData();
+    document.getElementById('cls-new-name').value = '';
+    renderClassesManageList();
+    showToast('تمت إضافة الفصل ✓', 'success');
+  };
+
+  window.deleteClassManual = async function (id) {
+    if (!(await appConfirm('حذف هذا الفصل من القائمة؟', 'حذف فصل'))) return;
+    appData.circles = appData.circles.filter((c) => c.id !== id);
+    appData.teachers.forEach((t) => {
+      t.classIds = (t.classIds || []).filter((cid) => cid !== id);
+      t.circleIds = t.classIds;
+    });
+    saveData();
+    renderClassesManageList();
+    renderTeachersTab();
+  };
+
+  // =========================================================================
+  // 9. تبويب نقاط التميز (خاص بالمشرف العام — جميع الطلاب والأيام السابقة والقادمة)
+  // =========================================================================
+  window.shiftAdminPointsDate = function (delta) {
+    const el = document.getElementById('pts-admin-date');
+    const cur = el && el.value ? new Date(el.value + 'T12:00:00') : new Date();
+    cur.setDate(cur.getDate() + delta);
+    const next = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+    if (el) el.value = next;
+    renderPointsTab();
+  };
+
+  window.onPointsGradeFilterChange = function () {
+    const grade = document.getElementById('pts-grade-filter').value;
+    const cSel = document.getElementById('pts-class-filter');
+    cSel.innerHTML = '<option value="all">جميع الفصول</option>' +
+      getUniqueClassesForGrade(grade).map((cl) => `<option value="${escapeHtml(cl)}">فصل ${escapeHtml(cl)}</option>`).join('');
+    renderPointsTab();
+  };
+
+  window.clearPointsHistoryFilter = function () {
+    document.getElementById('pts-student-filter').value = 'all';
+    document.getElementById('pts-from-date').value = '';
+    document.getElementById('pts-to-date').value = '';
+    renderPointsTab();
+  };
+
+  window.renderPointsTab = function () {
+    const dateEl = document.getElementById('pts-admin-date');
+    if (dateEl && !dateEl.value) dateEl.value = todayStr();
+    const activeDate = (dateEl && dateEl.value) || todayStr();
+
+    const hijriBadge = document.getElementById('pts-active-hijri-badge');
+    if (hijriBadge) hijriBadge.innerHTML = `<i class="fas fa-calendar-day"></i> تاريخ الرصد المحدد: ${escapeHtml(formatHijriDate(activeDate, true))} (${activeDate})`;
+
+    const gSel = document.getElementById('pts-grade-filter');
+    const prevG = gSel.value || 'all';
+    gSel.innerHTML = '<option value="all">جميع الصفوف</option>' + getUniqueGrades().map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+    if (Array.from(gSel.options).some((o) => o.value === prevG)) gSel.value = prevG;
+
+    const sSel = document.getElementById('pts-student-filter');
+    const prevS = sSel.value || 'all';
+    sSel.innerHTML = '<option value="all">جميع الطلاب</option>' + (appData.students || []).map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
+    if (Array.from(sSel.options).some((o) => o.value === prevS)) sSel.value = prevS;
+
+    const q = (document.getElementById('pts-search-input').value || '').trim().toLowerCase();
+    const gFilter = gSel.value || 'all';
+    const cFilter = document.getElementById('pts-class-filter').value || 'all';
+    const fromDate = document.getElementById('pts-from-date').value || '';
+    const toDate = document.getElementById('pts-to-date').value || '';
+    const singleStudentId = sSel.value || 'all';
+
+    // سجل طالب محدد إن اختير
+    const histBox = document.getElementById('pts-student-history-box');
+    if (singleStudentId !== 'all') {
+      const stObj = appData.students.find((x) => x.id === singleStudentId);
+      if (stObj) {
+        const logs = getActivePointLogs()
+          .filter((p) => p.studentId === stObj.id && (!fromDate || p.date >= fromDate) && (!toDate || p.date <= toDate))
+          .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+        const totals = getStudentPointStats(stObj.id, fromDate, toDate);
+        histBox.style.display = 'block';
+        histBox.innerHTML = `
+          <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.85rem;padding:0.9rem 1rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.65rem;">
+              <div>
+                <strong style="font-size:1rem;color:#1e3a8a;">سجل نقاط الطالب: ${escapeHtml(stObj.name)} (${escapeHtml(getStudentClassLabel(stObj))})</strong>
+                <div style="margin-top:4px;display:flex;gap:0.45rem;flex-wrap:wrap;">
+                  <span class="badge badge-success">إيجابي: +${totals.positive}</span>
+                  <span class="badge badge-danger">سلبي: ${totals.negative}</span>
+                  <span class="badge badge-gold">الصافي: ${totals.net} نقطة</span>
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline" onclick="clearPointsHistoryFilter()">العودة لجميع الطلاب</button>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>التاريخ</th><th>القاعدة / السبب</th><th>النقاط</th><th>بواسطة</th><th>إجراءات</th></tr></thead>
+                <tbody>
+                  ${logs.length === 0 ? '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">لا توجد حركات مسجلة.</td></tr>' :
+                    logs.map((p) => `
+                      <tr>
+                        <td>${escapeHtml(formatHijriDate(p.date, true))}</td>
+                        <td>${escapeHtml(p.criteriaName || p.note || 'تقييم')}</td>
+                        <td><span class="badge ${Number(p.points) >= 0 ? 'badge-success' : 'badge-danger'}">${Number(p.points) >= 0 ? '+' + p.points : p.points}</span></td>
+                        <td>${escapeHtml(p.recordedBy || '---')}</td>
+                        <td>
+                          <button type="button" class="btn btn-sm btn-outline" onclick="openCustomPointsModal('${stObj.id}', '${p.id}')"><i class="fas fa-edit"></i></button>
+                          <button type="button" class="btn btn-sm btn-danger" onclick="deletePointLog('${p.id}')"><i class="fas fa-trash"></i></button>
+                        </td>
+                      </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      }
+    } else {
+      histBox.style.display = 'none';
+    }
+
+    const students = (appData.students || []).filter((s) => {
+      if (gFilter !== 'all' && s.grade !== gFilter) return false;
+      if (cFilter !== 'all' && s.className !== cFilter) return false;
+      if (q && !`${s.name} ${s.nationalId || ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    }).map((s) => ({
+      student: s,
+      stats: getStudentPointStats(s.id, fromDate, toDate)
+    })).sort((a, b) => b.stats.net - a.stats.net || a.student.name.localeCompare(b.student.name, 'ar'));
+
+    const grandNet = students.reduce((a, x) => a + x.stats.net, 0);
+    document.getElementById('pts-total-summary-badge').textContent = `الصافي: ${grandNet} نقطة`;
+
+    const rules = appData.pointCriteria || [];
+    const ruleOptsHtml = '<option value="">-- اختر قاعدة (إيجابي / سلبي) --</option>' +
+      rules.map((r) => {
+        const val = Number(r.points) || 0;
+        const sign = val >= 0 ? `+${val}` : `${val}`;
+        const tag = val >= 0 ? '🟢' : '🔴';
+        return `<option value="${escapeHtml(r.id)}">${tag} ${escapeHtml(r.name)} (${sign})</option>`;
+      }).join('');
+
+    const tbody = document.getElementById('pts-students-tbody');
+    tbody.innerHTML = students.length === 0
+      ? '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:1.4rem;">لا يوجد طلاب.</td></tr>'
+      : students.map((item, idx) => {
+          const s = item.student;
+          const rankIcon = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+          return `
+            <tr>
+              <td><input type="checkbox" class="pts-cb" value="${escapeHtml(s.id)}" data-rank="${idx + 1}"></td>
+              <td><strong>${rankIcon}</strong></td>
+              <td><strong>${escapeHtml(s.name)}</strong></td>
+              <td>${escapeHtml(getStudentClassLabel(s))}</td>
+              <td><span class="badge badge-success">+${item.stats.positive}</span></td>
+              <td><span class="badge badge-danger">${item.stats.negative}</span></td>
+              <td><span class="badge badge-gold" style="font-size:0.88rem;">${item.stats.net}</span></td>
+              <td>
+                <div style="display:flex;gap:5px;align-items:center;">
+                  <select id="admin-rule-sel-${escapeHtml(s.id)}" class="form-control" style="padding:0.32rem 0.5rem;font-size:0.8rem;min-width:210px;">${ruleOptsHtml}</select>
+                  <button type="button" class="btn btn-sm btn-primary" onclick="applyAdminRuleToStudent('${s.id}')">تطبيق</button>
+                </div>
+              </td>
+              <td style="text-align:center;white-space:nowrap;">
+                <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('pts-student-filter').value='${s.id}';renderPointsTab()" title="عرض سجل الطالب"><i class="fas fa-history"></i></button>
+                <button type="button" class="btn btn-sm btn-gold-sm" onclick="sendSingleStudentCert('${s.id}', ${idx + 1})" title="شهادة PDF واتساب"><i class="fab fa-whatsapp"></i></button>
+              </td>
+            </tr>`;
+        }).join('');
+
+    // أحدث الحركات في الجدول السفلي مع تعديل وحذف
+    const recentLogs = getActivePointLogs()
+      .filter((p) => (!fromDate || p.date >= fromDate) && (!toDate || p.date <= toDate))
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''))
+      .slice(0, 80);
+
+    document.getElementById('pts-logs-count-badge').textContent = `${recentLogs.length} حركة`;
+    const logsBody = document.getElementById('pts-recent-logs-tbody');
+    logsBody.innerHTML = recentLogs.length === 0
+      ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1rem;">لا توجد حركات تقييم مسجلة.</td></tr>'
+      : recentLogs.map((p) => {
+          const st = appData.students.find((x) => x.id === p.studentId);
+          const val = Number(p.points) || 0;
+          return `
+            <tr>
+              <td>${escapeHtml(formatHijriDate(p.date, true))}</td>
+              <td><strong>${escapeHtml(st ? st.name : 'طالب')}</strong></td>
+              <td>${escapeHtml(st ? getStudentClassLabel(st) : '---')}</td>
+              <td>${escapeHtml(p.criteriaName || p.note || 'تقييم')}</td>
+              <td><span class="badge ${val >= 0 ? 'badge-success' : 'badge-danger'}">${val >= 0 ? 'إيجابي' : 'سلبي'}</span></td>
+              <td><strong style="color:${val >= 0 ? '#059669' : '#dc2626'};">${val >= 0 ? '+' + val : val}</strong></td>
+              <td>${escapeHtml(p.recordedBy || '---')}</td>
+              <td style="text-align:center;white-space:nowrap;">
+                <button type="button" class="btn btn-sm btn-outline" onclick="openCustomPointsModal('${p.studentId}', '${p.id}')" title="تعديل الحركة"><i class="fas fa-edit"></i></button>
+                <button type="button" class="btn btn-sm btn-danger" onclick="deletePointLog('${p.id}')" title="حذف الحركة"><i class="fas fa-trash"></i></button>
+              </td>
+            </tr>`;
+        }).join('');
+  };
+
+  window.applyAdminRuleToStudent = function (studentId) {
+    const sel = document.getElementById(`admin-rule-sel-${studentId}`);
+    const ruleId = sel ? sel.value : '';
+    if (!ruleId) return showToast('اختر قاعدة تميز (إيجابية أو سلبية) أولاً', 'warning');
+    const rule = (appData.pointCriteria || []).find((r) => r.id === ruleId);
+    const st = (appData.students || []).find((s) => s.id === studentId);
+    if (!rule || !st) return;
+
+    const activeDate = (document.getElementById('pts-admin-date').value || todayStr());
+    const nowIso = new Date().toISOString();
+    appData.pointLogs.push({
+      id: generateId('pt'),
+      studentId: st.id,
+      classId: st.classId || st.circleId || '',
+      circleId: st.classId || st.circleId || '',
+      date: activeDate,
+      criteriaId: rule.id,
+      criteriaName: rule.name,
+      ruleType: rule.type || (Number(rule.points) < 0 ? 'negative' : 'positive'),
+      points: Number(rule.points) || 0,
+      note: '',
+      recordedBy: currentSession.userName,
+      recordedByRole: currentSession.jobTitle || 'principal',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    });
+    saveData();
+    renderPointsTab();
+    const sign = Number(rule.points) >= 0 ? `+${rule.points}` : `${rule.points}`;
+    showToast(`تم تسجيل (${sign}) نقطة لـ ${st.name} بتاريخ ${activeDate} ✓`, 'success');
+  };
+
+  window.savePointsAndSync = function () {
+    saveData(true);
+    triggerCloudSync(true, true);
+  };
+
+  window.openCustomPointsModal = function (preStudentId, editLogId) {
+    const sSel = document.getElementById('cpts-student');
+    sSel.innerHTML = (appData.students || []).map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} — ${escapeHtml(getStudentClassLabel(s))}</option>`).join('');
+
+    const editLog = editLogId ? appData.pointLogs.find((p) => p.id === editLogId) : null;
+    document.getElementById('modal-cpts-title').textContent = editLog ? 'تعديل حركة نقاط تميز' : 'منح أو خصم نقاط مخصصة';
+    document.getElementById('cpts-edit-log-id').value = editLog ? editLog.id : '';
+    if (editLog) {
+      sSel.value = editLog.studentId;
+      document.getElementById('cpts-date').value = editLog.date || todayStr();
+      const val = Number(editLog.points) || 0;
+      document.getElementById('cpts-type').value = val < 0 ? 'negative' : 'positive';
+      document.getElementById('cpts-value').value = Math.abs(val) || 1;
+      document.getElementById('cpts-reason').value = editLog.criteriaName || editLog.note || '';
+    } else {
+      if (preStudentId) sSel.value = preStudentId;
+      document.getElementById('cpts-date').value = (document.getElementById('pts-admin-date') && document.getElementById('pts-admin-date').value) || todayStr();
+      document.getElementById('cpts-type').value = 'positive';
+      document.getElementById('cpts-value').value = 5;
+      document.getElementById('cpts-reason').value = '';
+    }
+    openModal('modal-custom-points');
+  };
+
+  window.submitCustomPoints = function () {
+    const editId = document.getElementById('cpts-edit-log-id').value;
+    const studentId = document.getElementById('cpts-student').value;
+    const date = document.getElementById('cpts-date').value || todayStr();
+    const type = document.getElementById('cpts-type').value || 'positive';
+    const mag = Math.max(1, Math.abs(parseInt(document.getElementById('cpts-value').value, 10) || 1));
+    const points = type === 'negative' ? -mag : mag;
+    const reason = (document.getElementById('cpts-reason').value || '').trim() || (type === 'negative' ? 'خصم سلوكي' : 'تميز مخصص');
+
+    const st = appData.students.find((s) => s.id === studentId);
+    if (!st) return showToast('اختر طالباً أولاً', 'warning');
+
+    const nowIso = new Date().toISOString();
+    if (editId) {
+      const log = appData.pointLogs.find((p) => p.id === editId);
+      if (log) {
+        Object.assign(log, {
+          studentId: st.id,
+          classId: st.classId || st.circleId || '',
+          circleId: st.classId || st.circleId || '',
+          date,
+          criteriaName: reason,
+          ruleType: type,
+          points,
+          updatedAt: nowIso
+        });
+      }
+    } else {
+      appData.pointLogs.push({
+        id: generateId('pt'),
+        studentId: st.id,
+        classId: st.classId || st.circleId || '',
+        circleId: st.classId || st.circleId || '',
+        date,
+        criteriaId: 'custom',
+        criteriaName: reason,
+        ruleType: type,
+        points,
+        note: '',
+        recordedBy: currentSession.userName,
+        recordedByRole: currentSession.jobTitle || 'principal',
+        createdAt: nowIso,
+        updatedAt: nowIso
+      });
+    }
+    saveData();
+    closeModal('modal-custom-points');
+    renderPointsTab();
+    showToast(editId ? 'تم تعديل حركة النقاط بنجاح ✓' : 'تم اعتماد النقاط بنجاح ✓', 'success');
+  };
+
+  window.deletePointLog = async function (logId) {
+    const log = appData.pointLogs.find((p) => p.id === logId);
+    if (!log) return;
+    if (!(await appConfirm(`حذف حركة (${log.criteriaName} : ${log.points})؟`, 'حذف حركة نقاط'))) return;
+    const nowIso = new Date().toISOString();
+    appData.pointLogs.push({
+      id: `rev_${log.id}`,
+      studentId: log.studentId,
+      classId: log.classId || '',
+      circleId: log.circleId || '',
+      date: log.date || todayStr(),
+      criteriaId: 'revoke',
+      criteriaName: `إلغاء: ${log.criteriaName || ''}`,
+      ruleType: 'revoke',
+      points: -(Number(log.points) || 0),
+      note: `REV:${log.id}`,
+      recordedBy: currentSession.userName,
+      recordedByRole: 'principal',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    });
+    saveData();
+    renderPointsTab();
+    showToast('تم حذف الحركة وتحديث رصيد الطالب ✓', 'info');
+  };
+
+  window.selectTopPointsStudents = function (n) {
+    const cbs = Array.from(document.querySelectorAll('.pts-cb'));
+    cbs.forEach((cb, i) => { cb.checked = i < n; });
+    showToast(`تم تحديد الأوائل (${Math.min(n, cbs.length)} طالب)`, 'info');
+  };
+
+  // =========================================================================
+  // 10. تبويب قواعد التميز (إيجابية وسلبية + صلاحية الظهور)
+  // =========================================================================
+  window.onRuleTypeSelectChange = function () {
+    const type = document.getElementById('rule-new-type').value;
+    const lbl = document.getElementById('rule-points-label');
+    if (lbl) lbl.textContent = type === 'negative' ? 'قيمة الخصم (تُخصم تلقائياً بالسالب -):' : 'قيمة النقاط (تُضاف تلقائياً بالموجب +):';
+  };
+
+  window.renderExcellenceRulesTab = function () {
+    const rules = appData.pointCriteria || [];
+    document.getElementById('exc-rules-count-badge').textContent = `${rules.length} قاعدة تميز`;
+    const tbody = document.getElementById('excellence-rules-tbody');
+    tbody.innerHTML = rules.length === 0
+      ? '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:1.2rem;">لا توجد قواعد بعد.</td></tr>'
+      : rules.map((r, i) => {
+          const isNeg = r.type === 'negative' || Number(r.points) < 0;
+          const val = Number(r.points) || 0;
+          const visBadge = r.visibility === 'leadership'
+            ? '<span class="badge badge-purple"><i class="fas fa-user-shield"></i> وكيل، موجه، رائد نشاط، مدير</span>'
+            : '<span class="badge badge-info"><i class="fas fa-users"></i> الجميع (معلم، وكيل، موجه، رائد نشاط، مدير)</span>';
+          return `
+            <tr>
+              <td>${i + 1}</td>
+              <td><strong>${escapeHtml(r.name)}</strong></td>
+              <td><span class="badge ${isNeg ? 'badge-danger' : 'badge-success'}">${isNeg ? `سلبي (${val})` : `إيجابي (+${Math.abs(val)})`}</span></td>
+              <td>${visBadge}</td>
+              <td style="text-align:center;white-space:nowrap;">
+                <button type="button" class="btn btn-sm btn-outline" onclick="editExcellenceRule('${r.id}')"><i class="fas fa-edit"></i></button>
+                <button type="button" class="btn btn-sm btn-danger" onclick="deleteExcellenceRule('${r.id}')"><i class="fas fa-trash"></i></button>
+              </td>
+            </tr>`;
+        }).join('');
+  };
+
+  window.saveExcellenceRuleFromTab = function () {
+    const editId = document.getElementById('rule-edit-id').value;
+    const type = document.getElementById('rule-new-type').value || 'positive';
+    const name = (document.getElementById('rule-new-name').value || '').trim();
+    const mag = Math.max(1, Math.abs(parseInt(document.getElementById('rule-new-points').value, 10) || 5));
+    const points = type === 'negative' ? -mag : mag;
+    const visibility = document.getElementById('rule-new-visibility').value === 'leadership' ? 'leadership' : 'all';
+
+    if (!name) return showToast('يرجى كتابة مسمى القاعدة', 'warning');
+
+    if (editId) {
+      const ex = appData.pointCriteria.find((r) => r.id === editId);
+      if (ex) Object.assign(ex, { name, type, points, visibility, color: type === 'negative' ? '#dc2626' : '#059669' });
+    } else {
+      appData.pointCriteria.push({
+        id: generateId('rule'),
+        name, type, points, visibility,
+        color: type === 'negative' ? '#dc2626' : '#059669'
+      });
+    }
+    cancelEditRule();
+    saveData();
+    renderExcellenceRulesTab();
+    showToast('تم حفظ قاعدة التميز ومزامنتها للتطبيق بنجاح ✓', 'success');
+  };
+
+  window.editExcellenceRule = function (id) {
+    const r = appData.pointCriteria.find((x) => x.id === id);
+    if (!r) return;
+    document.getElementById('rule-edit-id').value = r.id;
+    document.getElementById('rule-new-type').value = r.type === 'negative' || Number(r.points) < 0 ? 'negative' : 'positive';
+    onRuleTypeSelectChange();
+    document.getElementById('rule-new-name').value = r.name;
+    document.getElementById('rule-new-points').value = Math.abs(Number(r.points) || 5);
+    document.getElementById('rule-new-visibility').value = r.visibility === 'leadership' ? 'leadership' : 'all';
+    document.getElementById('rule-form-title').innerHTML = '<i class="fas fa-edit" style="color:var(--primary);"></i> تعديل قاعدة التميز';
+    document.getElementById('rule-save-btn-text').textContent = 'حفظ التعديل ومزامنته';
+    document.getElementById('rule-cancel-edit-btn').style.display = 'inline-flex';
+  };
+
+  window.cancelEditRule = function () {
+    document.getElementById('rule-edit-id').value = '';
+    document.getElementById('rule-new-name').value = '';
+    document.getElementById('rule-new-points').value = '5';
+    document.getElementById('rule-new-type').value = 'positive';
+    document.getElementById('rule-new-visibility').value = 'all';
+    onRuleTypeSelectChange();
+    document.getElementById('rule-form-title').innerHTML = '<i class="fas fa-plus-circle" style="color:var(--gold-bright);"></i> إضافة قاعدة تميز (إيجابية أو سلبية)';
+    document.getElementById('rule-save-btn-text').textContent = 'حفظ القاعدة ومزامنتها للتطبيق';
+    document.getElementById('rule-cancel-edit-btn').style.display = 'none';
+  };
+
+  window.deleteExcellenceRule = async function (id) {
+    if (!(await appConfirm('حذف هذه القاعدة من قواعد التميز؟', 'حذف قاعدة'))) return;
+    appData.pointCriteria = appData.pointCriteria.filter((r) => r.id !== id);
+    saveData();
+    renderExcellenceRulesTab();
+    showToast('تم حذف القاعدة', 'info');
+  };
+
+  window.resetDefaultExcellenceRules = async function () {
+    if (!(await appConfirm('استعادة قواعد التميز الافتراضية (إيجابية وسلبية)؟', 'استعادة القواعد'))) return;
+    appData.pointCriteria = defaultCriteria();
+    saveData();
+    renderExcellenceRulesTab();
+    showToast('تمت استعادة القواعد الافتراضية ✓', 'success');
+  };
+
+  // =========================================================================
+  // 11. إرسال تطبيق الجوال للمعلمين وأولياء الأمور والباركود والشهادات PDF
+  // =========================================================================
+  function buildMobilePortalUrl(extraParams) {
+    const base = MOBILE_PORTAL_URL;
+    const params = new URLSearchParams();
+    params.set('c', appData.center.centerCode);
+    if (appData.center.cloudUrl) params.set('u', appData.center.cloudUrl);
+    if (appData.center.cloudAnonKey) params.set('k', appData.center.cloudAnonKey);
+    if (appData.center.name) params.set('pn', appData.center.name);
+    if (appData.center.organization) params.set('on', appData.center.organization);
+    if (extraParams) {
+      Object.keys(extraParams).forEach((k) => { if (extraParams[k]) params.set(k, extraParams[k]); });
+    }
+    return `${base}?${params.toString()}`;
+  }
+
+  function buildTeacherPortalMessage(t) {
+    const jt = getJobTitleMeta(t.jobTitle);
+    const url = buildMobilePortalUrl({ role: 'staff', p: t.pin });
+    return `السلام عليكم ورحمة الله وبركاته\nأهلاً بك أ. ${t.name} (${jt.label})\nفي برنامج *${appData.center.name}* — ${appData.center.organization}\n\n🔗 رابط تطبيق تقييم الطلاب:\n${url}\n\n🏫 رمز المدرسة: ${appData.center.centerCode}\n🔐 الرقم السري الخاص بك: ${t.pin}\n\n📱 لتثبيته كتطبيق على الشاشة الرئيسية:\n• الآيفون (Safari): اضغط زر المشاركة (⬆️) ← إضافة إلى الشاشة الرئيسية.\n• الجالاكسي والأندرويد (Chrome): اضغط القائمة (⋮) ← إضافة إلى الشاشة الرئيسية.`;
+  }
+
+  function buildGuardianPortalMessage(phoneKey) {
+    const acc = appData.guardianAccounts[phoneKey];
+    const sons = appData.students.filter((s) => normalizePhoneKey(s.guardianPhone) === phoneKey);
+    const sonsNames = sons.map((s) => `• ${s.name} (${s.grade} - فصل ${s.className})`).join('\n');
+    const url = buildMobilePortalUrl({ role: 'parent', p: acc ? acc.pin : '' });
+    return `السلام عليكم ورحمة الله وبركاته\nولي أمر الطالب الفاضل، يسعدنا في *${appData.center.organization}* إتاحة تطبيق *${appData.center.name}* لمتابعة المجموع الكلي لنقاط تميز أبنائكم مباشرة (للاطلاع فقط):\n\n${sonsNames}\n\n🔗 رابط بوابة ولي الأمر:\n${url}\n\n🏫 رمز المدرسة: ${appData.center.centerCode}\n🔐 الرقم السري الخاص بك: ${acc ? acc.pin : ''}\n\n📱 لتثبيته كتطبيق على جوالك:\n• الآيفون (Safari): اضغط زر المشاركة (⬆️) ← إضافة إلى الشاشة الرئيسية.\n• الأندرويد (Chrome): اضغط (⋮) ← إضافة إلى الشاشة الرئيسية.`;
+  }
+
+  async function sendWhatsAppSafe(phone, message, attachment) {
+    const cleanPhone = normalizeSaudiPhone(phone);
+    if (!cleanPhone || cleanPhone.length < 9) return { success: false, error: 'رقم جوال غير صالح' };
+    if (window.electronAPI && window.electronAPI.sendWhatsAppMessage && waConnectedFlag) {
+      return await window.electronAPI.sendWhatsAppMessage({ phone: cleanPhone, message, attachment });
+    }
+    const intl = cleanPhone.startsWith('0') ? '966' + cleanPhone.slice(1) : cleanPhone;
+    const waUrl = `https://wa.me/${intl}?text=${encodeURIComponent(message || '')}`;
+    if (window.electronAPI && window.electronAPI.openExternal) await window.electronAPI.openExternal(waUrl);
+    else window.open(waUrl, '_blank');
+    return { success: true, viaBrowser: true };
+  }
+
+  function openWhatsAppPreviewModal(job) {
+    activeWaPreviewJob = job;
+    document.getElementById('wa-preview-title').innerHTML = `<i class="fab fa-whatsapp"></i> ${escapeHtml(job.title || 'معاينة رسالة الواتساب')}`;
+    document.getElementById('wa-preview-recipients-bar').innerHTML = job.recipientsSummary || '';
+    document.getElementById('wa-preview-message').value = job.sampleMessage || '';
+    const certWrap = document.getElementById('wa-preview-cert-wrap');
+    if (job.certHtml) {
+      certWrap.style.display = 'block';
+      document.getElementById('wa-preview-cert-iframe').srcdoc = job.certHtml;
+    } else {
+      certWrap.style.display = 'none';
+    }
+    openModal('modal-wa-preview');
+  }
+
+  window.printWaPreviewCert = function () {
+    const iframe = document.getElementById('wa-preview-cert-iframe');
+    if (iframe && iframe.contentWindow) iframe.contentWindow.print();
+  };
+
+  window.confirmWaPreviewSend = async function () {
+    if (!activeWaPreviewJob) return;
+    const editedMsg = document.getElementById('wa-preview-message').value;
+    const job = activeWaPreviewJob;
+    closeModal('modal-wa-preview');
+
+    if (job.type === 'single_text') {
+      const res = await sendWhatsAppSafe(job.phone, editedMsg);
+      if (res && res.success) showToast('تم الإرسال عبر الواتساب بنجاح ✓', 'success');
+      else showToast('تعذر الإرسال: ' + ((res && res.error) || 'تأكد من ربط الواتساب في الإعدادات'), 'error');
+      return;
+    }
+
+    if (job.type === 'bulk_text') {
+      if (!waConnectedFlag) {
+        showToast('يرجى ربط واتساب المدرسة من تبويب «الإعدادات والسحابة» أولاً للإرسال الجماعي التلقائي.', 'warning');
+        return;
+      }
+      cancelCertSending = false;
+      openModal('modal-cert-progress');
+      const logEl = document.getElementById('cert-progress-log');
+      logEl.innerHTML = '';
+      let sent = 0;
+      for (let i = 0; i < job.items.length; i++) {
+        if (cancelCertSending) break;
+        const item = job.items[i];
+        document.getElementById('cert-progress-summary').textContent = `جاري الإرسال (${i + 1} / ${job.items.length}): ${item.label}`;
+        document.getElementById('cert-progress-bar').style.width = `${Math.round(((i + 1) / job.items.length) * 100)}%`;
+        const res = await sendWhatsAppSafe(item.phone, item.message);
+        if (res && res.success) { sent++; logEl.innerHTML += `<div style="color:#059669;">✓ ${escapeHtml(item.label)}</div>`; }
+        else { logEl.innerHTML += `<div style="color:#dc2626;">✗ ${escapeHtml(item.label)}: ${escapeHtml((res && res.error) || 'فشل')}</div>`; }
+        await new Promise((r) => setTimeout(r, 900));
+      }
+      document.getElementById('cert-progress-summary').textContent = `اكتمل الإرسال: تم إرسال ${sent} من ${job.items.length}`;
+      return;
+    }
+
+    if (job.type === 'certs') {
+      if (!waConnectedFlag) {
+        showToast('يرجى ربط واتساب المدرسة من الإعدادات أولاً لإرسال شهادات PDF.', 'warning');
+        return;
+      }
+      cancelCertSending = false;
+      openModal('modal-cert-progress');
+      const logEl = document.getElementById('cert-progress-log');
+      logEl.innerHTML = '';
+      let sent = 0;
+      for (let i = 0; i < job.items.length; i++) {
+        if (cancelCertSending) break;
+        const item = job.items[i];
+        document.getElementById('cert-progress-summary').textContent = `تجهيز وإرسال شهادة (${i + 1} / ${job.items.length}): ${item.student.name}`;
+        document.getElementById('cert-progress-bar').style.width = `${Math.round(((i + 1) / job.items.length) * 100)}%`;
+        const pdfRes = await window.electronAPI.renderHtmlToPdfBase64({ htmlContent: item.certHtml, landscape: true });
+        if (!pdfRes || !pdfRes.success) {
+          logEl.innerHTML += `<div style="color:#dc2626;">✗ ${escapeHtml(item.student.name)}: تعذر توليد PDF</div>`;
+          continue;
+        }
+        const msgToSend = job.items.length === 1 ? editedMsg : item.message;
+        const sendRes = await sendWhatsAppSafe(item.student.guardianPhone, msgToSend, {
+          base64: pdfRes.base64,
+          fileName: `شهادة_تميز_${item.student.name}.pdf`
+        });
+        if (sendRes && sendRes.success) { sent++; logEl.innerHTML += `<div style="color:#059669;">✓ ${escapeHtml(item.student.name)}</div>`; }
+        else { logEl.innerHTML += `<div style="color:#dc2626;">✗ ${escapeHtml(item.student.name)}: ${escapeHtml((sendRes && sendRes.error) || 'فشل')}</div>`; }
+        await new Promise((r) => setTimeout(r, 1100));
+      }
+      document.getElementById('cert-progress-summary').textContent = `اكتمل إرسال الشهادات: ${sent} من ${job.items.length}`;
+    }
+  };
+
+  window.cancelBulkCertSend = function () { cancelCertSending = true; };
+
+  window.sendTeacherLoginWhatsApp = function (id) {
+    const t = appData.teachers.find((x) => x.id === id);
+    if (!t || !t.phone) return showToast('لا يوجد رقم جوال مسجل لهذا الموظف', 'warning');
+    openWhatsAppPreviewModal({
+      type: 'single_text',
+      title: `إرسال تطبيق التقييم إلى: ${t.name}`,
+      phone: t.phone,
+      recipientsSummary: `المستلم: <strong>${escapeHtml(t.name)}</strong> (${getJobTitleMeta(t.jobTitle).label}) — جوال: <span dir="ltr">${escapeHtml(t.phone)}</span>`,
+      sampleMessage: buildTeacherPortalMessage(t)
+    });
+  };
+
+  window.sendAllTeachersLoginWhatsApp = function () {
+    const valid = (appData.teachers || []).filter((t) => t.phone && t.phone.length >= 9);
+    if (valid.length === 0) return showToast('لا يوجد معلمون بأرقام جوالات صالحة', 'warning');
+    openWhatsAppPreviewModal({
+      type: 'bulk_text',
+      title: 'إرسال التطبيق لجميع المعلمين والمنسوبين',
+      recipientsSummary: `سيتم إرسال رابط التطبيق والرقم السري إلى <strong>${valid.length} موظف/معلم</strong>.`,
+      sampleMessage: buildTeacherPortalMessage(valid[0]),
+      items: valid.map((t) => ({ label: `${t.name} (${getJobTitleMeta(t.jobTitle).label})`, phone: t.phone, message: buildTeacherPortalMessage(t) }))
+    });
+  };
+
+  window.sendGuardianLoginWhatsApp = function (phoneKey) {
+    syncGuardianAccountsFromStudents(true);
+    const acc = appData.guardianAccounts[phoneKey];
+    if (!acc || !acc.phone) return showToast('رقم جوال ولي الأمر غير صالح', 'warning');
+    const sons = appData.students.filter((s) => normalizePhoneKey(s.guardianPhone) === phoneKey);
+    openWhatsAppPreviewModal({
+      type: 'single_text',
+      title: 'إرسال تطبيق ولي الأمر عبر الواتساب',
+      phone: acc.phone,
+      recipientsSummary: `ولي أمر: <strong>${escapeHtml(sons.map((s) => s.name).join('، '))}</strong> — جوال: <span dir="ltr">${escapeHtml(acc.phone)}</span>`,
+      sampleMessage: buildGuardianPortalMessage(phoneKey)
+    });
+  };
+
+  window.sendAllGuardiansLoginWhatsApp = function () {
+    syncGuardianAccountsFromStudents(true);
+    const keys = Object.keys(appData.guardianAccounts || {}).filter((k) => appData.guardianAccounts[k].phone && appData.students.some((s) => normalizePhoneKey(s.guardianPhone) === k));
+    if (keys.length === 0) return showToast('لا توجد أرقام جوالات أولياء أمور صالحة', 'warning');
+    openWhatsAppPreviewModal({
+      type: 'bulk_text',
+      title: 'إرسال تطبيق بوابة ولي الأمر لجميع أولياء الأمور',
+      recipientsSummary: `سيتم إرسال رابط التطبيق والرقم السري إلى <strong>${keys.length} ولي أمر</strong> (مع دمج الإخوة تلقائياً).`,
+      sampleMessage: buildGuardianPortalMessage(keys[0]),
+      items: keys.map((k) => {
+        const sons = appData.students.filter((s) => normalizePhoneKey(s.guardianPhone) === k);
+        return { label: `ولي أمر: ${sons.map((s) => s.name).join('، ')}`, phone: appData.guardianAccounts[k].phone, message: buildGuardianPortalMessage(k) };
+      })
+    });
+  };
+
+  window.openTeacherQrModal = async function (id) {
+    const t = appData.teachers.find((x) => x.id === id);
+    if (!t) return;
+    const url = buildMobilePortalUrl({ role: 'staff', p: t.pin });
+    const qrRes = window.electronAPI && window.electronAPI.generateQR ? await window.electronAPI.generateQR(url) : null;
+    document.getElementById('access-qr-title').textContent = `باركود دخول: ${t.name} (${getJobTitleMeta(t.jobTitle).label})`;
+    document.getElementById('access-qr-body').innerHTML = `
+      ${qrRes && qrRes.success ? `<img src="${qrRes.dataUrl}" style="width:210px;height:210px;border:2px solid #bfdbfe;border-radius:12px;padding:6px;margin-bottom:0.75rem;">` : ''}
+      <div style="background:#f8fafc;border:1px solid var(--border);border-radius:0.8rem;padding:0.75rem;margin-bottom:0.75rem;">
+        <div>رمز المدرسة: <strong dir="ltr">${escapeHtml(appData.center.centerCode)}</strong></div>
+        <div>الرقم السري: <strong style="font-size:1.2rem;color:var(--primary);">${escapeHtml(t.pin)}</strong></div>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick('${escapeHtml(url)}', 'تم نسخ رابط الدخول')">نسخ رابط الدخول</button>`;
+    openModal('modal-access-qr');
+  };
+
+  window.openGuardianQrModal = async function (phoneKey) {
+    const acc = appData.guardianAccounts[phoneKey];
+    if (!acc) return;
+    const url = buildMobilePortalUrl({ role: 'parent', p: acc.pin });
+    const qrRes = window.electronAPI && window.electronAPI.generateQR ? await window.electronAPI.generateQR(url) : null;
+    const sons = appData.students.filter((s) => normalizePhoneKey(s.guardianPhone) === phoneKey);
+    document.getElementById('access-qr-title').textContent = `باركود بوابة ولي الأمر (${sons.length} ${sons.length > 1 ? 'أبناء' : 'ابن'})`;
+    document.getElementById('access-qr-body').innerHTML = `
+      ${qrRes && qrRes.success ? `<img src="${qrRes.dataUrl}" style="width:210px;height:210px;border:2px solid #c4b5fd;border-radius:12px;padding:6px;margin-bottom:0.75rem;">` : ''}
+      <div style="background:#f5f3ff;border:1px solid #c4b5fd;border-radius:0.8rem;padding:0.75rem;margin-bottom:0.75rem;">
+        <div style="font-weight:800;color:#4c1d95;margin-bottom:4px;">${escapeHtml(sons.map((s) => s.name).join(' • '))}</div>
+        <div>رمز المدرسة: <strong dir="ltr">${escapeHtml(appData.center.centerCode)}</strong> | الرقم السري: <strong style="color:#6d28d9;">${escapeHtml(acc.pin)}</strong></div>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick('${escapeHtml(url)}', 'تم نسخ رابط ولي الأمر')">نسخ رابط ولي الأمر</button>`;
+    openModal('modal-access-qr');
+  };
+
+  function buildExcellenceCertHtml(student, rank, totalPoints) {
+    const logo = appData.center.logo || 'icon.png';
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
+      <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&display=swap" rel="stylesheet">
+      <style>
+        @page { size: A4 landscape; margin: 0; }
+        body { margin:0; font-family:'Tajawal',Tahoma,sans-serif; background:#0b1437; display:flex; align-items:center; justify-content:center; min-height:100vh; }
+        .cert { width:285mm; height:198mm; background:linear-gradient(135deg,#ffffff 0%,#f8fafc 100%); border:12px double #1e3a8a; outline:4px solid #f59e0b; outline-offset:-18px; padding:26px 40px; box-sizing:border-box; text-align:center; display:flex; flex-direction:column; justify-content:space-between; position:relative; }
+        .top { display:flex; align-items:center; justify-content:space-between; border-bottom:2px solid #f59e0b; padding-bottom:12px; }
+        .badge-rank { display:inline-block; background:linear-gradient(135deg,#b45309,#f59e0b); color:#fff; padding:6px 26px; border-radius:999px; font-size:20px; font-weight:900; margin:8px 0; }
+        h1 { color:#1e3a8a; font-size:38px; margin:6px 0; font-weight:900; }
+        .student-name { font-size:34px; color:#b45309; font-weight:900; margin:10px 0; border-bottom:2px dashed #cbd5e1; display:inline-block; padding:0 30px 6px; }
+        p { font-size:20px; color:#334155; line-height:1.8; font-weight:700; margin:8px auto; max-width:85%; }
+        .footer { display:flex; justify-content:space-between; align-items:flex-end; padding-top:12px; border-top:1.5px solid #e2e8f0; font-size:17px; font-weight:800; color:#1e3a8a; }
+      </style></head><body>
+      <div class="cert">
+        <div class="top">
+          <div style="text-align:right;"><strong style="font-size:18px;color:#1e3a8a;">${escapeHtml(appData.center.organization || 'المدرسة')}</strong><div style="font-size:14px;color:#64748b;">برنامج ${escapeHtml(appData.center.name || 'الصعود للقمة')}</div></div>
+          <img src="${logo}" style="width:74px;height:74px;object-fit:contain;border-radius:12px;border:2px solid #f59e0b;background:#fff;padding:2px;">
+          <div style="text-align:left;font-size:15px;color:#475569;font-weight:700;">التاريخ: ${escapeHtml(formatHijriDate(todayStr(), true))}</div>
+        </div>
+        <div>
+          <h1>شهادة شكر وتفوق وتميز</h1>
+          <div class="badge-rank">🏆 فارس القمة — المركز ${rank} (${totalPoints} نقطة)</div>
+          <p>تتقدم إدارة <strong>${escapeHtml(appData.center.organization || 'المدرسة')}</strong> بخالص الشكر والتقدير للطالب المتميز:</p>
+          <div class="student-name">${escapeHtml(student.name)}</div>
+          <p>بالصف: <strong>${escapeHtml(getStudentClassLabel(student))}</strong>، نظير تميزه السلوكي والطلابي وتصدره في برنامج <strong>${escapeHtml(appData.center.name || 'الصعود للقمة')}</strong>، سائلين الله له دوام التوفيق والنجاح.</p>
+        </div>
+        <div class="footer">
+          <div>المشرف على البرنامج<br><span style="color:#475569;">${escapeHtml(appData.center.generalSupervisor || 'المشرف العام')}</span></div>
+          <div style="color:#b45309;">🌟 نحو القمة دائماً 🌟</div>
+          <div>مدير المدرسة<br><span style="color:#475569;">...........................</span></div>
+        </div>
+      </div></body></html>`;
+  }
+
+  window.sendSingleStudentCert = function (studentId, rank) {
+    const st = appData.students.find((s) => s.id === studentId);
+    if (!st) return;
+    const stats = getStudentPointStats(st.id);
+    const certHtml = buildExcellenceCertHtml(st, rank || 1, stats.net);
+    const msg = `تهنئة مميزة من *${appData.center.organization}* 🎉\nنبارك لولي أمر الطالب المتميز *${st.name}* (${getStudentClassLabel(st)}) حصوله على المركز (${rank || 1}) برصيد *${stats.net} نقطة* في برنامج *${appData.center.name}*، ومرفق لكم شهادة التفوق والتميز.`;
+    openWhatsAppPreviewModal({
+      type: 'certs',
+      title: `إرسال شهادة التميز PDF للطالب: ${st.name}`,
+      recipientsSummary: `الطالب: <strong>${escapeHtml(st.name)}</strong> — جوال ولي الأمر: <span dir="ltr">${escapeHtml(st.guardianPhone || 'غير مسجل')}</span>`,
+      sampleMessage: msg,
+      certHtml,
+      items: [{ student: st, certHtml, message: msg }]
+    });
+  };
+
+  window.sendSelectedCertificatesWhatsApp = function () {
+    const checked = Array.from(document.querySelectorAll('.pts-cb:checked'));
+    if (checked.length === 0) return showToast('حدد طالباً واحداً على الأقل أولاً', 'warning');
+    const items = checked.map((cb, idx) => {
+      const st = appData.students.find((s) => s.id === cb.value);
+      if (!st) return null;
+      const rank = parseInt(cb.getAttribute('data-rank'), 10) || (idx + 1);
+      const stats = getStudentPointStats(st.id);
+      return {
+        student: st,
+        certHtml: buildExcellenceCertHtml(st, rank, stats.net),
+        message: `تهنئة مميزة من *${appData.center.organization}* 🎉\nنبارك لولي أمر الطالب المتميز *${st.name}* حصوله على المركز (${rank}) برصيد *${stats.net} نقطة* في برنامج *${appData.center.name}*.`
+      };
+    }).filter(Boolean);
+
+    openWhatsAppPreviewModal({
+      type: 'certs',
+      title: `إرسال شهادات التميز PDF (${items.length} طالب)`,
+      recipientsSummary: `سيتم إرسال <strong>${items.length} شهادة PDF</strong> لأولياء أمور الطلاب المحددين عبر الواتساب.`,
+      sampleMessage: items[0].message,
+      certHtml: items[0].certHtml,
+      items
+    });
+  };
+
+  // =========================================================================
+  // 12. التقارير ومعاينة الطباعة و PDF و Word و Excel
+  // =========================================================================
+  window.renderReportsTab = function () {
+    const sel = document.getElementById('rep-class-select');
+    if (!sel) return;
+    sel.innerHTML = '<option value="all">جميع صفوف وفصول المدرسة</option>' +
+      (appData.circles || []).map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.grade)} - فصل ${escapeHtml(c.className)}</option>`).join('');
+  };
+
+  function buildPrintableHtml(title, bodyHtml, landscape) {
+    const logo = appData.center.logo || 'icon.png';
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
+      <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&display=swap" rel="stylesheet">
+      <style>
+        @page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 12mm; }
+        body { font-family:'Tajawal',Tahoma,sans-serif; color:#0f172a; margin:0; padding:12px; }
+        .rep-head { display:flex; align-items:center; justify-content:space-between; border-bottom:3px solid #1e3a8a; padding-bottom:10px; margin-bottom:14px; }
+        .rep-head img { width:58px; height:58px; object-fit:contain; border-radius:10px; border:1.5px solid #f59e0b; }
+        h2 { color:#1e3a8a; margin:0; font-size:20px; }
+        table { width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; }
+        th { background:#1e3a8a; color:#fff; padding:7px 8px; border:1px solid #cbd5e1; text-align:right; }
+        td { padding:6px 8px; border:1px solid #cbd5e1; }
+        tr:nth-child(even) td { background:#f8fafc; }
+      </style></head><body>
+      <div class="rep-head">
+        <div><strong>${escapeHtml(appData.center.organization || 'المدرسة')}</strong><div style="font-size:13px;color:#64748b;">برنامج ${escapeHtml(appData.center.name || 'الصعود للقمة')}</div></div>
+        <div style="text-align:center;"><h2>${escapeHtml(title)}</h2><div style="font-size:12px;color:#64748b;">${escapeHtml(formatHijriDate(todayStr(), true))}</div></div>
+        <img src="${logo}">
+      </div>
+      ${bodyHtml}
+      </body></html>`;
+  }
+
+  function showPrintPreview(title, bodyHtml, fileBase, landscape, rawHtml) {
+    currentPrintPreview = { title, bodyHtml, fileBase: fileBase || title, landscape: Boolean(landscape), isRawHtml: Boolean(rawHtml), rawHtml: rawHtml || '' };
+    document.getElementById('print-preview-title').innerHTML = `<i class="fas fa-print"></i> ${escapeHtml(title)}`;
+    document.getElementById('print-orientation-lbl').textContent = currentPrintPreview.landscape ? 'اتجاه: أفقي' : 'اتجاه: عمودي';
+    document.getElementById('print-preview-iframe').srcdoc = currentPrintPreview.isRawHtml ? currentPrintPreview.rawHtml : buildPrintableHtml(title, bodyHtml, currentPrintPreview.landscape);
+    openModal('modal-print-preview');
+  }
+
+  window.togglePrintPreviewOrientation = function () {
+    currentPrintPreview.landscape = !currentPrintPreview.landscape;
+    document.getElementById('print-orientation-lbl').textContent = currentPrintPreview.landscape ? 'اتجاه: أفقي' : 'اتجاه: عمودي';
+    if (!currentPrintPreview.isRawHtml) {
+      document.getElementById('print-preview-iframe').srcdoc = buildPrintableHtml(currentPrintPreview.title, currentPrintPreview.bodyHtml, currentPrintPreview.landscape);
+    }
+  };
+
+  window.printPreviewIframeNow = function () {
+    const f = document.getElementById('print-preview-iframe');
+    if (f && f.contentWindow) f.contentWindow.print();
+  };
+
+  window.savePrintPreviewAsPDF = async function () {
+    const html = currentPrintPreview.isRawHtml ? currentPrintPreview.rawHtml : buildPrintableHtml(currentPrintPreview.title, currentPrintPreview.bodyHtml, currentPrintPreview.landscape);
+    if (window.electronAPI && window.electronAPI.savePDF) {
+      const res = await window.electronAPI.savePDF({ defaultName: `${currentPrintPreview.fileBase}.pdf`, htmlContent: html, landscape: currentPrintPreview.landscape });
+      if (res && res.success) showToast('تم حفظ ملف PDF بنجاح ✓', 'success');
+    }
+  };
+
+  window.savePrintPreviewAsWord = async function () {
+    const html = currentPrintPreview.isRawHtml ? currentPrintPreview.rawHtml : buildPrintableHtml(currentPrintPreview.title, currentPrintPreview.bodyHtml, currentPrintPreview.landscape);
+    if (window.electronAPI && window.electronAPI.saveWord) {
+      const res = await window.electronAPI.saveWord({ defaultName: `${currentPrintPreview.fileBase}.doc`, htmlContent: html });
+      if (res && res.success) showToast('تم حفظ ملف Word بنجاح ✓', 'success');
+    }
+  };
+
+  window.openTabPrintPreview = function (tabKey) {
+    if (tabKey === 'students') {
+      const rows = (appData.students || []).map((s, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(s.name)}</td><td>${escapeHtml(s.nationalId || '---')}</td><td>${escapeHtml(s.grade || '')}</td><td>${escapeHtml(s.className || '')}</td><td>${escapeHtml(s.guardianPhone || '')}</td><td>${getStudentPointStats(s.id).net}</td></tr>`).join('');
+      showPrintPreview('كشف بيانات الطلاب والنقاط', `<table><thead><tr><th>#</th><th>اسم الطالب</th><th>الهوية</th><th>الصف</th><th>الفصل</th><th>جوال ولي الأمر</th><th>النقاط</th></tr></thead><tbody>${rows}</tbody></table>`, 'كشف_الطلاب');
+    } else if (tabKey === 'teachers') {
+      const rows = (appData.teachers || []).map((t, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(t.name)}</td><td>${getJobTitleMeta(t.jobTitle).label}</td><td>${escapeHtml(t.phone || '')}</td><td>${escapeHtml(t.pin || '')}</td></tr>`).join('');
+      showPrintPreview('كشف المعلمين ومنسوبي المدرسة', `<table><thead><tr><th>#</th><th>الاسم</th><th>الصفة الوظيفية</th><th>الجوال</th><th>رمز الدخول</th></tr></thead><tbody>${rows}</tbody></table>`, 'كشف_المعلمين');
+    } else {
+      window.exportReport('ranking', 'preview');
+    }
+  };
+
+  window.exportReport = function (type, format) {
+    const clsId = (document.getElementById('rep-class-select') && document.getElementById('rep-class-select').value) || 'all';
+    const fromD = (document.getElementById('rep-from-date') && document.getElementById('rep-from-date').value) || '';
+    const toD = (document.getElementById('rep-to-date') && document.getElementById('rep-to-date').value) || '';
+    const stds = (appData.students || []).filter((s) => clsId === 'all' || (s.classId || s.circleId) === clsId);
+
+    if (type === 'ranking') {
+      const ranked = stds.map((s) => ({ student: s, stats: getStudentPointStats(s.id, fromD, toD) }))
+        .sort((a, b) => b.stats.net - a.stats.net);
+      if (format === 'excel') {
+        const aoa = [['المركز', 'اسم الطالب', 'الصف', 'الفصل', 'الإيجابي (+)', 'السلبي (-)', 'المجموع الصافي']];
+        ranked.forEach((r, i) => aoa.push([i + 1, r.student.name, r.student.grade, r.student.className, r.stats.positive, r.stats.negative, r.stats.net]));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'التميز');
+        XLSX.writeFile(wb, 'كشف_التميز_الصعود_للقمة.xlsx');
+        return;
+      }
+      const rows = ranked.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.student.name)}</td><td>${escapeHtml(r.student.grade)}</td><td>${escapeHtml(r.student.className)}</td><td>+${r.stats.positive}</td><td>${r.stats.negative}</td><td><strong>${r.stats.net}</strong></td></tr>`).join('');
+      const html = `<table><thead><tr><th>المركز</th><th>اسم الطالب</th><th>الصف</th><th>الفصل</th><th>الإيجابي (+)</th><th>السلبي (-)</th><th>الصافي</th></tr></thead><tbody>${rows}</tbody></table>`;
+      if (format === 'word') {
+        window.electronAPI && window.electronAPI.saveWord({ defaultName: 'كشف_التميز.doc', htmlContent: buildPrintableHtml('كشف التميز والترتيب', html, false) });
+      } else {
+        showPrintPreview('كشف التميز والترتيب', html, 'كشف_التميز', false);
+      }
+    } else if (type === 'movements') {
+      const stdIds = new Set(stds.map((s) => s.id));
+      const logs = getActivePointLogs().filter((p) => stdIds.has(p.studentId) && (!fromD || p.date >= fromD) && (!toD || p.date <= toD))
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      if (format === 'excel') {
+        const aoa = [['التاريخ', 'الطالب', 'الصف والفصل', 'القاعدة', 'النقاط', 'بواسطة']];
+        logs.forEach((p) => {
+          const st = appData.students.find((s) => s.id === p.studentId);
+          aoa.push([p.date, st ? st.name : '', st ? getStudentClassLabel(st) : '', p.criteriaName || '', p.points, p.recordedBy || '']);
+        });
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'الحركات');
+        XLSX.writeFile(wb, 'سجل_حركات_التقييم_الصعود_للقمة.xlsx');
+        return;
+      }
+      const rows = logs.map((p, i) => {
+        const st = appData.students.find((s) => s.id === p.studentId);
+        return `<tr><td>${i + 1}</td><td>${escapeHtml(formatHijriDate(p.date, true))}</td><td>${escapeHtml(st ? st.name : '')}</td><td>${escapeHtml(p.criteriaName || '')}</td><td>${p.points}</td><td>${escapeHtml(p.recordedBy || '')}</td></tr>`;
+      }).join('');
+      showPrintPreview('سجل حركات التقييم التفصيلي', `<table><thead><tr><th>#</th><th>التاريخ</th><th>الطالب</th><th>القاعدة</th><th>النقاط</th><th>بواسطة</th></tr></thead><tbody>${rows}</tbody></table>`, 'سجل_الحركات', true);
+    } else if (type === 'certificates') {
+      const top5 = stds.map((s) => ({ student: s, stats: getStudentPointStats(s.id, fromD, toD) }))
+        .sort((a, b) => b.stats.net - a.stats.net).slice(0, 5);
+      if (top5.length === 0) return showToast('لا يوجد طلاب لإصدار الشهادات', 'warning');
+      showPrintPreview('شهادة فارس القمة (المركز الأول)', '', 'شهادة_الصعود_للقمة', true, buildExcellenceCertHtml(top5[0].student, 1, top5[0].stats.net));
+    }
+  };
+
+  window.printUserGuide = function () {
+    const el = document.getElementById('user-guide-printable-content');
+    if (el) showPrintPreview('دليل استخدام برنامج الصعود للقمة', el.innerHTML, 'دليل_الصعود_للقمة', false);
+  };
+
+  // =========================================================================
+  // 13. الأرشيف السنوي
+  // =========================================================================
+  window.openCreateArchiveModal = function () {
+    const t = todayStr();
+    const firstOfYear = t.slice(0, 4) + '-01-01';
+    document.getElementById('arch-title-input').value = '';
+    document.getElementById('arch-from-date').value = firstOfYear;
+    document.getElementById('arch-to-date').value = t;
+    document.getElementById('arch-clear-range-cb').checked = false;
+    updateArchiveCreatePreview();
+    openModal('modal-archive-create');
+  };
+
+  window.updateArchiveCreatePreview = function () {
+    const fromD = document.getElementById('arch-from-date').value;
+    const toD = document.getElementById('arch-to-date').value;
+    const pts = getActivePointLogs().filter((p) => (!fromD || p.date >= fromD) && (!toD || p.date <= toD));
+    document.getElementById('arch-create-preview').innerHTML = `سيتم حفظ: <strong>${appData.students.length}</strong> طالب • <strong>${appData.teachers.length}</strong> موظف • <strong>${pts.length}</strong> حركة نقاط تميز في الفترة المحددة.`;
+  };
+
+  window.confirmSaveToArchive = function () {
+    const fromD = document.getElementById('arch-from-date').value;
+    const toD = document.getElementById('arch-to-date').value;
+    if (!fromD || !toD) return showToast('حدد تاريخ البداية والنهاية', 'warning');
+    const title = (document.getElementById('arch-title-input').value || '').trim() || `أرشيف (${fromD} إلى ${toD})`;
+    const clearRange = document.getElementById('arch-clear-range-cb').checked;
+    const ptsInRange = appData.pointLogs.filter((p) => p.date >= fromD && p.date <= toD);
+
+    appData.archives.unshift({
+      id: generateId('arch'),
+      title, fromDate: fromD, toDate: toD,
+      savedAt: new Date().toISOString(),
+      snapshot: {
+        circles: JSON.parse(JSON.stringify(appData.circles)),
+        teachers: JSON.parse(JSON.stringify(appData.teachers)),
+        students: JSON.parse(JSON.stringify(appData.students)),
+        pointLogs: JSON.parse(JSON.stringify(ptsInRange))
+      }
+    });
+    saveArchivesVaultToDisk();
+
+    if (clearRange) {
+      appData.pointLogs = appData.pointLogs.filter((p) => p.date < fromD || p.date > toD);
+      saveData();
+    }
+    closeModal('modal-archive-create');
+    renderArchiveTab();
+    showToast('تم الحفظ في الأرشيف السنوي بنجاح ✓', 'success');
+  };
+
+  window.renderArchiveTab = function () {
+    const list = appData.archives || [];
+    document.getElementById('archives-count-badge').textContent = `${list.length} أرشيف`;
+    const box = document.getElementById('archives-list-container');
+    box.innerHTML = list.length === 0
+      ? '<p style="text-align:center;color:var(--text-muted);padding:1.4rem;">لا توجد فترات مؤرشفة بعد.</p>'
+      : list.map((a) => `
+          <div class="archive-card-item ${activeArchiveId === a.id ? 'selected' : ''}">
+            <div>
+              <strong style="font-size:1rem;color:var(--secondary);">${escapeHtml(a.title)}</strong>
+              <div style="font-size:0.8rem;color:var(--text-muted);margin-top:3px;">الفترة: ${escapeHtml(a.fromDate)} إلى ${escapeHtml(a.toDate)} • الطلاب: ${(a.snapshot && a.snapshot.students ? a.snapshot.students.length : 0)} • حركات النقاط: ${(a.snapshot && a.snapshot.pointLogs ? a.snapshot.pointLogs.length : 0)}</div>
+            </div>
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-primary" onclick="openArchiveViewer('${a.id}')"><i class="fas fa-eye"></i> استعراض</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="exportArchiveJson('${a.id}')"><i class="fas fa-download"></i> تصدير JSON</button>
+              <button type="button" class="btn btn-sm btn-danger" onclick="deleteArchive('${a.id}')"><i class="fas fa-trash"></i></button>
+            </div>
+          </div>`).join('');
+  };
+
+  window.openArchiveViewer = function (id) {
+    activeArchiveId = id;
+    activeArchiveSubTab = 'dashboard';
+    document.getElementById('archive-viewer-card').style.display = 'block';
+    renderArchiveTab();
+    renderArchiveViewer();
+  };
+
+  window.closeArchiveViewer = function () {
+    activeArchiveId = null;
+    document.getElementById('archive-viewer-card').style.display = 'none';
+    renderArchiveTab();
+  };
+
+  window.switchArchiveSubTab = function (sub) {
+    activeArchiveSubTab = sub;
+    document.querySelectorAll('.archive-subtab-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-arch-tab') === sub));
+    renderArchiveViewer();
+  };
+
+  function renderArchiveViewer() {
+    const arch = (appData.archives || []).find((a) => a.id === activeArchiveId);
+    if (!arch) return;
+    document.getElementById('arch-view-title').textContent = arch.title;
+    document.getElementById('arch-view-subtitle').textContent = `الفترة: ${arch.fromDate} إلى ${arch.toDate}`;
+    const snap = arch.snapshot || {};
+    const wrap = document.getElementById('archive-viewer-content');
+    if (activeArchiveSubTab === 'students') {
+      wrap.innerHTML = `<div class="table-responsive"><table><thead><tr><th>#</th><th>الطالب</th><th>الصف</th><th>الفصل</th><th>الجوال</th></tr></thead><tbody>${(snap.students || []).map((s, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(s.name)}</td><td>${escapeHtml(s.grade || '')}</td><td>${escapeHtml(s.className || '')}</td><td>${escapeHtml(s.guardianPhone || '')}</td></tr>`).join('')}</tbody></table></div>`;
+    } else if (activeArchiveSubTab === 'teachers') {
+      wrap.innerHTML = `<div class="table-responsive"><table><thead><tr><th>#</th><th>الاسم</th><th>الصفة</th><th>الجوال</th></tr></thead><tbody>${(snap.teachers || []).map((t, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(t.name)}</td><td>${getJobTitleMeta(t.jobTitle).label}</td><td>${escapeHtml(t.phone || '')}</td></tr>`).join('')}</tbody></table></div>`;
+    } else if (activeArchiveSubTab === 'points') {
+      wrap.innerHTML = `<div class="table-responsive"><table><thead><tr><th>التاريخ</th><th>القاعدة</th><th>النقاط</th><th>بواسطة</th></tr></thead><tbody>${(snap.pointLogs || []).map((p) => `<tr><td>${escapeHtml(p.date)}</td><td>${escapeHtml(p.criteriaName || '')}</td><td>${p.points}</td><td>${escapeHtml(p.recordedBy || '')}</td></tr>`).join('')}</tbody></table></div>`;
+    } else {
+      wrap.innerHTML = `<div style="padding:1rem;background:#f8fafc;border-radius:0.8rem;font-weight:700;line-height:2;">إجمالي الطلاب: ${(snap.students || []).length} • إجمالي الموظفين: ${(snap.teachers || []).length} • إجمالي حركات التقييم: ${(snap.pointLogs || []).length}</div>`;
+    }
+  }
+
+  window.printActiveArchiveView = function () {
+    const el = document.getElementById('archive-viewer-content');
+    if (el) showPrintPreview(document.getElementById('arch-view-title').textContent, el.innerHTML, 'أرشيف_الصعود_للقمة', false);
+  };
+
+  window.restoreActiveArchive = async function () {
+    const arch = (appData.archives || []).find((a) => a.id === activeArchiveId);
+    if (!arch || !arch.snapshot) return;
+    if (!(await appConfirm('إعادة سجلات نقاط هذه الفترة من الأرشيف إلى البرنامج النشط؟', 'إعادة من الأرشيف'))) return;
+    appData.pointLogs = window.QamahCloud.mergeByIdWithTimestamp(appData.pointLogs, arch.snapshot.pointLogs || [], 'id');
+    saveData();
+    showToast('تمت إعادة بيانات الأرشيف للبرنامج بنجاح ✓', 'success');
+  };
+
+  window.deleteArchive = async function (id) {
+    if (!(await appConfirm('حذف هذا الأرشيف نهائياً؟', 'حذف أرشيف'))) return;
+    appData.archives = appData.archives.filter((a) => a.id !== id);
+    saveArchivesVaultToDisk();
+    if (activeArchiveId === id) closeArchiveViewer();
+    renderArchiveTab();
+  };
+
+  window.exportArchiveJson = function (id) {
+    const arch = appData.archives.find((a) => a.id === id);
+    if (!arch) return;
+    const blob = new Blob([JSON.stringify(arch, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${arch.title}.json`;
+    a.click();
+  };
+
+  window.importBackupIntoArchive = function (ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const parsed = JSON.parse(e.target.result);
+        const snap = parsed.snapshot ? parsed.snapshot : parsed;
+        appData.archives.unshift({
+          id: generateId('arch'),
+          title: parsed.title || file.name.replace(/\.json$/i, ''),
+          fromDate: parsed.fromDate || '---',
+          toDate: parsed.toDate || todayStr(),
+          savedAt: new Date().toISOString(),
+          snapshot: { circles: snap.circles || [], teachers: snap.teachers || [], students: snap.students || [], pointLogs: snap.pointLogs || [] }
+        });
+        saveArchivesVaultToDisk();
+        renderArchiveTab();
+        showToast('تم استيراد الأرشيف بنجاح ✓', 'success');
+      } catch (err) { showToast('ملف JSON غير صالح', 'error'); }
+      ev.target.value = '';
+    };
+    reader.readAsText(file);
+  };
+
+  // =========================================================================
+  // 14. الإعدادات والسحابة الخاصة والأجهزة الـ 3 والواتساب والتحديث التلقائي
+  // =========================================================================
+  window.renderSettingsTab = async function () {
+    document.getElementById('set-center-name').value = appData.center.name || 'الصعود للقمة';
+    document.getElementById('set-org-name').value = appData.center.organization || '';
+    document.getElementById('set-general-supervisor').value = appData.center.generalSupervisor || '';
+    document.getElementById('set-gender').value = appData.center.gender || 'boys';
+    document.getElementById('set-stage').value = appData.center.stage || 'elementary';
+    document.getElementById('set-hijri-offset').value = String(appData.center.hijriOffset || 0);
+    document.getElementById('set-center-code-display').textContent = appData.center.centerCode;
+    document.getElementById('set-mobile-url').value = MOBILE_PORTAL_URL;
+    document.getElementById('set-cloud-url').value = appData.center.cloudUrl || '';
+    document.getElementById('set-cloud-key').value = appData.center.cloudAnonKey || '';
+    document.getElementById('settings-last-sync-text').textContent = appData.center.lastSyncAt ? `آخر مزامنة: ${new Date(appData.center.lastSyncAt).toLocaleString('ar-SA')}` : 'لم تتم المزامنة بعد';
+
+    updateCloudStatusIndicators();
+    renderLinkedDevicesList();
+
+    const qrImg = document.getElementById('mobile-portal-qr');
+    if (qrImg && window.electronAPI && window.electronAPI.generateQR) {
+      const qr = await window.electronAPI.generateQR(buildMobilePortalUrl());
+      if (qr && qr.success) qrImg.src = qr.dataUrl;
+    }
+  };
+
+  function renderLinkedDevicesList() {
+    const devs = Array.isArray(appData.center.authorizedDevices) ? appData.center.authorizedDevices : [];
+    const myDevId = (window.LicenseGuard && window.LicenseGuard.getDeviceId()) || '';
+    const countBadge = document.getElementById('linked-devices-count-badge');
+    if (countBadge) countBadge.textContent = `${devs.length} / 3`;
+    const listEl = document.getElementById('linked-devices-list');
+    if (!listEl) return;
+    if (devs.length === 0) {
+      listEl.innerHTML = '<div style="color:var(--text-muted);text-align:center;padding:0.4rem;">لم تُسجل أجهزة بعد — قم بالمزامنة لتسجيل هذا الجهاز.</div>';
+      return;
+    }
+    listEl.innerHTML = devs.map((d, idx) => {
+      const isMe = String(d.deviceId || '').toUpperCase() === String(myDevId).toUpperCase();
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0.4rem 0.55rem;background:#fff;border:1px solid var(--border);border-radius:0.55rem;margin-bottom:0.35rem;">
+          <div>
+            <strong>${idx + 1}. ${escapeHtml(d.deviceName || 'جهاز كمبيوتر')}</strong> ${isMe ? '<span class="badge badge-success" style="font-size:0.68rem;">هذا الجهاز</span>' : ''}
+            <div dir="ltr" style="font-family:monospace;font-size:0.72rem;color:var(--text-muted);">${escapeHtml(d.deviceId)}</div>
+          </div>
+          ${!isMe ? `<button type="button" class="btn btn-sm btn-danger" onclick="removeLinkedDeviceUi('${escapeHtml(d.deviceId)}')" title="إزالة هذا الجهاز"><i class="fas fa-times"></i></button>` : ''}
+        </div>`;
+    }).join('');
+  }
+
+  window.removeLinkedDeviceUi = async function (targetId) {
+    if (!(await appConfirm(`هل تريد فصل الجهاز (${targetId}) لإتاحة ربط جهاز آخر ضمن حد الـ 3 أجهزة؟`, 'فصل جهاز'))) return;
+    const res = await window.QamahCloud.removeLinkedDevice(appData.center, targetId);
+    if (res && res.success) {
+      appData.center.authorizedDevices = res.authorizedDevices || [];
+      saveData(true);
+      renderLinkedDevicesList();
+      showToast('تم فصل الجهاز بنجاح ✓', 'success');
+    } else {
+      showToast((res && res.message) || 'تعذر فصل الجهاز', 'error');
+    }
+  };
+
+  window.copyMultiDeviceCredentials = function () {
+    const txt = `بيانات دخول المشرف العام من جهاز كمبيوتر إضافي (برنامج الصعود للقمة):\nرمز المدرسة: ${appData.center.centerCode}\nالرقم السري للمشرف: (نفس الرقم السري الخاص بك)\nرابط السحابة الخاصة: ${appData.center.cloudUrl}\nمفتاح السحابة الخاصة: ${appData.center.cloudAnonKey}`;
+    copyTextQuick(txt, 'تم نسخ بيانات ربط الجهاز الإضافي ✓');
+  };
+
+  window.saveCenterSettings = function () {
+    appData.center.name = (document.getElementById('set-center-name').value || '').trim() || 'الصعود للقمة';
+    appData.center.organization = (document.getElementById('set-org-name').value || '').trim();
+    appData.center.generalSupervisor = (document.getElementById('set-general-supervisor').value || '').trim() || 'المشرف العام';
+    appData.center.gender = document.getElementById('set-gender').value || 'boys';
+    appData.center.stage = document.getElementById('set-stage').value || 'elementary';
+    saveData();
+    applyThemeAndHeader();
+    showToast('تم حفظ بيانات المدرسة والهوية بنجاح ✓', 'success');
+  };
+
+  window.updateHijriOffsetLive = function (val) {
+    appData.center.hijriOffset = Math.max(-2, Math.min(2, parseInt(val, 10) || 0));
+    saveData();
+    applyThemeAndHeader();
+    showToast(`تم ضبط التاريخ الهجري: ${formatHijriDate(todayStr(), true)}`, 'success');
+  };
+
+  window.handleCenterLogoUpload = function (ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      appData.center.logo = e.target.result;
+      saveData();
+      applyThemeAndHeader();
+      showToast('تم تحديث شعار المدرسة ✓', 'success');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  window.toggleCloudKeyVisibility = function () {
+    const inp = document.getElementById('set-cloud-key');
+    const ic = document.getElementById('cloud-key-eye-icon');
+    if (inp.type === 'password') { inp.type = 'text'; ic.className = 'fas fa-eye-slash'; }
+    else { inp.type = 'password'; ic.className = 'fas fa-eye'; }
+  };
+
+  window.testAndSaveCloudSettings = async function () {
+    const url = (document.getElementById('set-cloud-url').value || '').trim().replace(/\/+$/, '');
+    const key = (document.getElementById('set-cloud-key').value || '').trim();
+    const fb = document.getElementById('cloud-test-feedback');
+    fb.style.display = 'block';
+    fb.style.background = '#eff6ff'; fb.style.color = '#1e40af';
+    fb.textContent = '⏳ جاري اختبار الاتصال بسحابة المدرسة الخاصة...';
+
+    const res = await window.QamahCloud.testCloudConnection(url, key);
+    if (!res.ok) {
+      fb.style.background = '#fef2f2'; fb.style.color = '#991b1b';
+      fb.textContent = '✗ ' + res.message;
+      return;
+    }
+    appData.center.cloudUrl = url;
+    appData.center.cloudAnonKey = key;
+    appData.center.cloudVerified = true;
+    saveData(true);
+    fb.style.background = '#ecfdf5'; fb.style.color = '#065f46';
+    fb.textContent = '✓ ' + res.message;
+    await triggerCloudSync(true, true);
+    renderSettingsTab();
+  };
+
+  window.copyMobilePortalLink = function () {
+    copyTextQuick(buildMobilePortalUrl(), 'تم نسخ رابط تطبيق الجوال (يتضمن إعدادات سحابة المدرسة) ✓');
+  };
+
+  function getSchemaSqlContent() {
+    if (cachedSchemaSql) return cachedSchemaSql;
+    try {
+      const fs = require('fs');
+      const path = require('path');
+      const p = path.join(__dirname, 'supabase-schema.sql');
+      if (fs.existsSync(p)) {
+        cachedSchemaSql = fs.readFileSync(p, 'utf8');
+        return cachedSchemaSql;
+      }
+    } catch (e) {}
+    return '-- افتح ملف supabase-schema.sql المرفق مع البرنامج';
+  }
+
+  window.openCloudSetupGuideModal = function () {
+    const box = document.getElementById('cloud-schema-sql-box');
+    if (box) box.value = getSchemaSqlContent();
+    openModal('modal-cloud-guide');
+  };
+
+  window.copyCloudSchemaSql = function () {
+    copyTextQuick(getSchemaSqlContent(), 'تم نسخ كود التأسيس (SQL) بالكامل ✓ الصقه في Supabase SQL Editor');
+  };
+
+  window.downloadCloudSchemaSql = function () {
+    const blob = new Blob([getSchemaSqlContent()], { type: 'text/sql;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'qamah-supabase-schema.sql';
+    a.click();
+  };
+
+  window.printCloudSetupGuide = function () {
+    const el = document.getElementById('cloud-guide-printable-content');
+    if (el) showPrintPreview('دليل إنشاء السحابة الخاصة لمدرستك (Supabase)', el.innerHTML, 'دليل_السحابة_الخاصة_الصعود_للقمة', false);
+  };
+
+  function updateCloudStatusIndicators(customText, badgeClass) {
+    const ready = window.QamahCloud && window.QamahCloud.isCloudReady(appData.center);
+    const topBtn = document.getElementById('btn-top-cloud-sync');
+    const topTxt = document.getElementById('top-cloud-status-text');
+    const setBadge = document.getElementById('settings-cloud-badge');
+
+    if (topTxt) topTxt.textContent = customText || (ready ? 'سحابة خاصة متصلة ✓' : 'يلزم ربط سحابة خاصة');
+    if (topBtn) topBtn.className = `badge ${badgeClass || (ready ? 'badge-success' : 'badge-danger')}`;
+    if (setBadge) {
+      setBadge.textContent = ready ? 'سحابة خاصة مستقلة ✓' : 'غير مربوطة بعد';
+      setBadge.className = `badge ${ready ? 'badge-success' : 'badge-danger'}`;
+    }
+  }
+
+  function isUserTypingNow() {
+    const ae = document.activeElement;
+    if (!ae) return false;
+    const tag = (ae.tagName || '').toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA';
+  }
+
+  window.triggerCloudSync = async function (showToastMsg, pushMaster) {
+    if (syncInProgress) return null;
+    if (!window.QamahCloud || !window.QamahCloud.getConfig(appData.center).configured) {
+      if (showToastMsg) showToast('يجب ربط السحابة الخاصة بالمدرسة أولاً من الإعدادات', 'warning');
+      return { success: false, message: 'السحابة غير مهيأة' };
+    }
+    syncInProgress = true;
+    if (showToastMsg) updateCloudStatusIndicators('جاري المزامنة...', 'badge-warning');
+    try {
+      const beforeFp = JSON.stringify({
+        s: appData.students.length, t: appData.teachers.length,
+        p: appData.pointLogs.map((x) => `${x.id}:${x.points}:${x.note || ''}:${x.updatedAt || ''}`)
+      });
+      const res = await window.QamahCloud.syncSupervisor(appData, { pushMaster: pushMaster !== false });
+      if (res && res.success) {
+        saveData(true);
+        updateCloudStatusIndicators('متزامن سحابياً ✓', 'badge-success');
+        const afterFp = JSON.stringify({
+          s: appData.students.length, t: appData.teachers.length,
+          p: appData.pointLogs.map((x) => `${x.id}:${x.points}:${x.note || ''}:${x.updatedAt || ''}`)
+        });
+        if (beforeFp !== afterFp || showToastMsg) {
+          if (isUserTypingNow() && !showToastMsg) pendingUiRefresh = true;
+          else refreshAllUI();
+        }
+        if (showToastMsg) showToast('تمت المزامنة السحابية بنجاح ✓', 'success');
+      } else {
+        updateCloudStatusIndicators('تعذر المزامنة', 'badge-danger');
+        if (showToastMsg) showToast((res && res.message) || 'فشل المزامنة', 'error');
+      }
+      return res;
+    } catch (err) {
+      updateCloudStatusIndicators('خطأ اتصال', 'badge-danger');
+      if (showToastMsg) showToast('خطأ في المزامنة: ' + err.message, 'error');
+      return { success: false, message: err.message };
+    } finally {
+      syncInProgress = false;
+    }
+  };
+
+  function startAutoSyncLoop() {
+    if (syncAutoTimer) clearInterval(syncAutoTimer);
+    syncAutoTimer = setInterval(() => {
+      if (navigator.onLine && appData.center.autoSync && !syncInProgress && window.QamahCloud && window.QamahCloud.isCloudReady(appData.center)) {
+        const lockEl = document.getElementById('lock-screen');
+        if (lockEl && !lockEl.classList.contains('hidden')) return;
+        triggerCloudSync(false, false);
+      }
+    }, 3000);
+  }
+
+  // النسخ الاحتياطي وتغيير PIN ومسح البيانات
+  window.exportFullBackup = function () {
+    const blob = new Blob([JSON.stringify(Object.assign({}, appData, { archives: [] }), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `نسخة_احتياطية_الصعود_للقمة_${todayStr()}.json`;
+    a.click();
+    showToast('تم تصدير النسخة الاحتياطية ✓', 'success');
+  };
+
+  window.importFullBackup = function (ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const parsed = JSON.parse(e.target.result);
+        if (!parsed || !parsed.center) throw new Error('ملف غير صالح');
+        if (!(await appConfirm('استعادة النسخة الاحتياطية واستبدال البيانات الحالية؟', 'استعادة نسخة احتياطية'))) return;
+        const keepArchives = appData.archives || [];
+        appData = mergeDefaults(parsed);
+        appData.archives = keepArchives;
+        saveData();
+        refreshAllUI();
+        showToast('تمت استعادة النسخة الاحتياطية بنجاح ✓', 'success');
+      } catch (err) { showToast('فشل قراءة ملف النسخة الاحتياطية', 'error'); }
+      ev.target.value = '';
+    };
+    reader.readAsText(file);
+  };
+
+  window.changeAdminPin = function () {
+    const cur = (document.getElementById('change-current-pin').value || '').trim();
+    const nw = (document.getElementById('change-new-pin').value || '').trim();
+    if (cur !== String(appData.center.pin || '2129')) return showToast('الرقم السري الحالي غير صحيح!', 'error');
+    if (nw.length < 4) return showToast('الرقم السري الجديد يجب أن يكون 4 أرقام أو أحرف على الأقل', 'warning');
+    appData.center.pin = nw;
+    saveData();
+    document.getElementById('change-current-pin').value = '';
+    document.getElementById('change-new-pin').value = '';
+    showToast('تم تحديث الرقم السري للمشرف العام ومزامنته ✓', 'success');
+  };
+
+  window.wipeTabData = async function (scope) {
+    const labelMap = { all: 'جميع بيانات المدرسة (الطلاب، المعلمين، الفصول، والنقاط)', students: 'جميع الطلاب', teachers: 'جميع المعلمين والمنسوبين', points: 'جميع حركات نقاط التميز' };
+    if (!(await appConfirm(`تحذير: هل أنت متأكد من مسح ${labelMap[scope] || 'البيانات'} نهائياً؟ (الأرشيف المحفوظ لا يتأثر)`, 'تأكيد المسح'))) return;
+    const nowIso = new Date().toISOString();
+    appData.center.clearedAt = appData.center.clearedAt || {};
+    if (scope === 'all') {
+      appData.circles = []; appData.teachers = []; appData.students = []; appData.pointLogs = []; appData.guardianAccounts = {};
+      appData.center.clearedAt.all = nowIso;
+    } else if (scope === 'students') {
+      appData.students = []; appData.guardianAccounts = {};
+    } else if (scope === 'teachers') {
+      appData.teachers = [];
+    } else if (scope === 'points') {
+      appData.pointLogs = [];
+      appData.center.clearedAt.pointLogs = nowIso;
+    }
+    saveData(true);
+    if (window.QamahCloud.isCloudReady(appData.center)) triggerCloudSync(false, true);
+    refreshAllUI();
+    showToast('تم مسح البيانات بنجاح ✓', 'info');
+  };
+
+  // =========================================================================
+  // 15. تبويب الاشتراك والتفعيل (300 ريال + مصرف الراجحي + أونلاين/كود)
+  // =========================================================================
+  window.updateSubscriptionUI = function () {
+    if (!window.LicenseGuard) return;
+    const st = window.LicenseGuard.getState() || window.LicenseGuard.evaluate();
+    const devId = window.LicenseGuard.getDeviceId();
+    const devEl = document.getElementById('sub-device-id-display');
+    if (devEl) devEl.textContent = devId;
+    const ccEl = document.getElementById('sub-center-code-display');
+    if (ccEl) ccEl.textContent = appData.center.centerCode || 'QMH-0000';
+
+    const badge = document.getElementById('sub-status-badge');
+    const txt = document.getElementById('sub-license-status');
+    const daysEl = document.getElementById('sub-remaining-days');
+    if (st.isActivated) {
+      if (badge) { badge.className = 'badge badge-success'; badge.textContent = '✅ نسخة مفعلة مدى الحياة'; }
+      if (txt) txt.textContent = 'البرنامج مفعل بشكل دائم ومرتبط برمز المدرسة (حتى 3 أجهزة للمشرف العام).';
+      if (daysEl) daysEl.textContent = 'غير محدود (مدى الحياة)';
+    } else if (st.isLocked) {
+      if (badge) { badge.className = 'badge badge-danger'; badge.textContent = '🔒 انتهت الفترة التجريبية'; }
+      if (txt) txt.textContent = 'انتهت الفترة التجريبية — يرجى التفعيل للاستمرار.';
+      if (daysEl) daysEl.textContent = '0 أيام';
+    } else {
+      if (badge) { badge.className = 'badge badge-warning'; badge.textContent = `⏳ فترة تجريبية (${st.daysRemaining} أيام)`; }
+      if (txt) txt.textContent = 'فترة تجريبية مجانية لكافة مميزات البرنامج.';
+      if (daysEl) daysEl.textContent = `${st.daysRemaining} أيام`;
+    }
+  };
+
+  window.submitTabActivation = function () {
+    const inp = document.getElementById('tab-license-key-input');
+    const fb = document.getElementById('tab-license-feedback');
+    const code = (inp ? inp.value : '').trim().toUpperCase();
+    if (!code) {
+      fb.style.display = 'block'; fb.style.background = '#fef2f2'; fb.style.color = '#991b1b';
+      fb.textContent = 'يرجى إدخال كود التفعيل أو التمديد أولاً.';
+      return;
+    }
+    const res = window.LicenseGuard.activate(code);
+    fb.style.display = 'block';
+    fb.style.background = res.success ? '#ecfdf5' : '#fef2f2';
+    fb.style.color = res.success ? '#065f46' : '#991b1b';
+    fb.textContent = res.message;
+    if (res.success && inp) inp.value = '';
+    updateSubscriptionUI();
+  };
+
+  window.copySubscriptionRequestMessage = function (btn) {
+    const devId = window.LicenseGuard ? window.LicenseGuard.getDeviceId() : '';
+    const msg = `السلام عليكم، أرغب في تفعيل برنامج الصعود للقمة (qamah)، رمز جهازي هو: ${devId} — رمز المدرسة: ${appData.center.centerCode}`;
+    copyTextQuick(msg, 'تم نسخ رسالة طلب التفعيل ✓');
+  };
+
+  window.openDeveloperWhatsApp = function (msg) {
+    if (window.LicenseGuard && window.LicenseGuard.openWhatsAppContact) window.LicenseGuard.openWhatsAppContact(msg);
+  };
+
+  // =========================================================================
+  // 16. الواتساب والتحديث التلقائي (بدون شارة الواتساب في الهيدر)
+  // =========================================================================
+  function updateWhatsAppSettingsUI(connected) {
+    waConnectedFlag = Boolean(connected);
+    const ind = document.getElementById('wa-connection-indicator');
+    const qrBox = document.getElementById('wa-qr-container');
+    const connBox = document.getElementById('wa-connected-container');
+    if (ind) {
+      ind.className = `badge ${connected ? 'badge-success' : 'badge-danger'}`;
+      ind.textContent = connected ? 'متصل وجاهز ✓' : 'غير متصل';
+    }
+    if (qrBox) qrBox.style.display = connected ? 'none' : 'flex';
+    if (connBox) connBox.style.display = connected ? 'flex' : 'none';
+  }
+
+  window.triggerRefreshWhatsAppQR = function () {
+    if (window.whatsappAPI) window.whatsappAPI.refreshQR();
+  };
+  window.triggerShowWhatsAppWindow = function () {
+    if (window.whatsappAPI) window.whatsappAPI.showWindow();
+  };
+  window.triggerLogoutWhatsApp = async function () {
+    if (await appConfirm('إلغاء ربط جلسة واتساب المدرسة؟', 'إلغاء ربط الواتساب')) {
+      if (window.whatsappAPI) await window.whatsappAPI.logout();
+      updateWhatsAppSettingsUI(false);
+    }
+  };
+
+  function initWhatsAppBridge() {
+    if (!window.whatsappAPI) return;
+    window.whatsappAPI.getStatus().then((st) => {
+      if (!st) return;
+      updateWhatsAppSettingsUI(st.connected);
+      if (st.qrImage) {
+        const img = document.getElementById('wa-qr-img');
+        const sp = document.getElementById('wa-qr-spinner');
+        if (img) { img.src = st.qrImage; img.style.display = 'block'; }
+        if (sp) sp.style.display = 'none';
+      }
+    }).catch(() => {});
+
+    window.whatsappAPI.onQR((data) => {
+      if (data && data.qrImage) {
+        const img = document.getElementById('wa-qr-img');
+        const sp = document.getElementById('wa-qr-spinner');
+        if (img) { img.src = data.qrImage; img.style.display = 'block'; }
+        if (sp) sp.style.display = 'none';
+      }
+    });
+    window.whatsappAPI.onStatus((data) => {
+      if (data) updateWhatsAppSettingsUI(Boolean(data.connected));
+    });
+  }
+
+  function renderUpdaterState(st) {
+    if (!st) return;
+    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 1 (v1)';
+    const sbVer = document.getElementById('sidebar-app-version');
+    const setVer = document.getElementById('settings-app-version-badge');
+    const setStatus = document.getElementById('updater-settings-status');
+    if (sbVer) sbVer.textContent = verLabel;
+    if (setVer) setVer.textContent = verLabel;
+    if (setStatus && st.message) setStatus.textContent = st.message;
+
+    const banner = document.getElementById('live-updater-banner');
+    const bar = document.getElementById('live-updater-bar');
+    const pct = document.getElementById('live-updater-pct');
+    const bTxt = document.getElementById('live-updater-text');
+    const bInst = document.getElementById('btn-banner-install-now');
+    const setInst = document.getElementById('btn-install-update');
+
+    if (st.status === 'downloading') {
+      if (banner) banner.style.display = 'flex';
+      if (bTxt) bTxt.textContent = st.message || 'جاري تحميل التحديث...';
+      if (bar) bar.style.width = `${st.percent || 0}%`;
+      if (pct) pct.textContent = `${st.percent || 0}%`;
+    } else if (st.status === 'downloaded') {
+      if (banner) banner.style.display = 'flex';
+      if (bTxt) bTxt.textContent = st.message || 'التحديث جاهز للتثبيت';
+      if (bar) bar.style.width = '100%';
+      if (pct) pct.textContent = '100%';
+      if (bInst) bInst.style.display = 'inline-flex';
+      if (setInst) setInst.style.display = 'inline-flex';
+    } else if (banner) {
+      banner.style.display = 'none';
+    }
+  }
+
+  window.checkForAppUpdates = function (manual) {
+    if (window.updaterAPI) window.updaterAPI.checkForUpdates({ silent: !manual });
+  };
+  window.downloadAppUpdate = function () {
+    if (window.updaterAPI) window.updaterAPI.downloadUpdate();
+  };
+  window.installAppUpdate = function () {
+    if (window.updaterAPI) window.updaterAPI.installUpdate();
+  };
+
+  // =========================================================================
+  // 17. التهيئة عند التشغيل
+  // =========================================================================
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      if (pendingUiRefresh && !isUserTypingNow()) {
+        pendingUiRefresh = false;
+        refreshAllUI();
+      }
+    }, 150);
+  });
+
+  document.addEventListener('DOMContentLoaded', () => {
+    loadData();
+    applyThemeAndHeader();
+    initTermsAndLock();
+    initWhatsAppBridge();
+    startScreenClock();
+    if (window.updaterAPI) {
+      window.updaterAPI.getState().then(renderUpdaterState).catch(() => {});
+      window.updaterAPI.onStatus(renderUpdaterState);
+    }
+  });
+})();

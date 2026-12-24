@@ -1,0 +1,101 @@
+{
+  "name": "qamah",
+  "version": "1.0.0",
+  "description": "برنامج الصعود للقمة — نظام التميز السلوكي والطلابي للمدارس",
+  "main": "main.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/abusarahth-cmd/qamah.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --publish never",
+    "dist": "electron-builder --win --publish never",
+    "publish": "electron-builder --win --publish always"
+  },
+  "build": {
+    "appId": "com.qamah.app",
+    "productName": "qamah",
+    "asar": true,
+    "compression": "normal",
+    "electronLanguages": [
+      "ar",
+      "en-US"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "abusarahth-cmd",
+        "repo": "qamah",
+        "releaseType": "release"
+      }
+    ],
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "qamah-engine.js",
+      "cloud-sync.js",
+      "license-guard.js",
+      "supabase-schema.sql",
+      "xlsx.full.min.js",
+      "icon.ico",
+      "icon.png",
+      "package.json",
+      "node_modules/**/*",
+      "!dist/**",
+      "!docs/**",
+      "!Qamah_Data/**",
+      "!Katateeb_Data/**",
+      "!Lijan_Data/**",
+      "!Aldragat_Data/**",
+      "!**/*.map",
+      "!node_modules/.cache/**",
+      "!node_modules/**/{README,CHANGELOG,LICENSE,*.md,*.ts,test,tests,docs,examples}/**"
+    ],
+    "win": {
+      "icon": "icon.ico",
+      "artifactName": "qamah-Setup-${version}.exe",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "include": "installer.nsh",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "الصعود للقمة - التميز المدرسي",
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
+      "installerHeaderIcon": "icon.ico",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "installerLanguages": [
+        "ar_SA",
+        "en_US"
+      ],
+      "language": "1025"
+    },
+    "directories": {
+      "output": "dist"
+    }
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "qrcode": "^1.5.4",
+    "xlsx": "^0.18.5"
+  }
+}

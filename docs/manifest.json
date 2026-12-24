@@ -1,0 +1,20 @@
+{
+  "name": "الصعود للقمة — التميز المدرسي",
+  "short_name": "الصعود للقمة",
+  "description": "تطبيق المعلمين ومنسوبي المدرسة وأولياء الأمور لبرنامج الصعود للقمة للتميز الطلابي",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#1e3a8a",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

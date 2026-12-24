@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1e3a8a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="الصعود للقمة">
+  <title>الصعود للقمة — تطبيق المدرسة</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #1d4ed8;
+      --primary-dark: #0f172a;
+      --gold: #d97706;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #dbe3ef;
+      --text: #0f172a;
+      --muted: #64748b;
+    }
+    body.role-parent {
+      --primary: #6d28d9;
+      --primary-dark: #4c1d95;
+      --bg: #f5f3ff;
+      --border: #ddd6fe;
+    }
+    body.role-parent .app-header {
+      background: linear-gradient(135deg, #2e1065 0%, #4c1d95 55%, #6d28d9 100%);
+    }
+    body.role-parent #m-toast { background: #4c1d95; }
+    #login-view.login-parent-theme {
+      background: linear-gradient(155deg, #2e1065 0%, #4c1d95 55%, #6d28d9 100%);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Tajawal', Tahoma, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; max-width: 100%; overflow-x: hidden; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: max(76px, calc(66px + env(safe-area-inset-bottom))); }
+    .hidden { display: none !important; }
+
+    /* شاشة الدخول */
+    #login-view {
+      min-height: 100vh; background: linear-gradient(155deg, #09122c 0%, #172554 55%, #1d4ed8 100%);
+      display: flex; align-items: center; justify-content: center; padding: 1.25rem; color: #fff;
+    }
+    .login-card {
+      width: 100%; max-width: 410px; background: rgba(255,255,255,0.1); backdrop-filter: blur(16px);
+      border: 1px solid rgba(251,191,36,0.4); border-radius: 1.4rem; padding: 1.8rem 1.4rem;
+      box-shadow: 0 22px 44px rgba(0,0,0,0.45); text-align: center;
+    }
+    .login-card img { width: 76px; height: 76px; border-radius: 18px; border: 2px solid #fbbf24; margin-bottom: 0.7rem; background:#0f172a; }
+    .login-card h1 { font-size: 1.5rem; font-weight: 900; margin-bottom: 0.25rem; }
+    .login-card p { font-size: 0.88rem; color: #fde68a; margin-bottom: 1.1rem; font-weight: 700; }
+    .field { text-align: right; margin-bottom: 0.8rem; }
+    .field label { display: block; font-size: 0.82rem; font-weight: 700; color: #dbeafe; margin-bottom: 0.3rem; }
+    .field input {
+      width: 100%; padding: 0.78rem 0.9rem; border-radius: 0.8rem; border: 1.5px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.96); color: #0f172a; font-size: 1.02rem; font-weight: 800; text-align: center; outline: none;
+    }
+    .btn-main {
+      width: 100%; padding: 0.9rem; border: none; border-radius: 0.85rem;
+      background: linear-gradient(135deg, #d97706, #f59e0b); color: #fff;
+      font-size: 1.05rem; font-weight: 900; cursor: pointer; box-shadow: 0 6px 16px rgba(217,119,6,0.38);
+    }
+    .cloud-toggle { margin-top: 0.9rem; font-size: 0.8rem; color: #bfdbfe; cursor: pointer; text-decoration: underline; }
+
+    /* الترويسة */
+    .app-header {
+      background: linear-gradient(135deg, #09122c, #1e3a8a); color: #fff;
+      padding: max(0.75rem, env(safe-area-inset-top)) 0.85rem 0.75rem;
+      position: sticky; top: 0; z-index: 50; width: 100%;
+      box-shadow: 0 4px 16px rgba(9,18,44,0.28);
+      border-bottom: 2px solid rgba(251,191,36,0.5);
+    }
+    .header-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .header-brand { display: flex; align-items: center; gap: 0.6rem; flex: 1; min-width: 0; }
+    .header-brand img {
+      width: 44px; height: 44px; border-radius: 12px; border: 2px solid #fbbf24;
+      background: #fff; object-fit: contain; padding: 2px; flex-shrink: 0;
+    }
+    .header-brand-text { min-width: 0; flex: 1; }
+    .header-brand h2 { font-size: 0.96rem; font-weight: 900; line-height: 1.25; color: #fff; }
+    .header-brand small { font-size: 0.75rem; color: #fde68a; font-weight: 700; display: block; margin-top: 2px; }
+    .header-actions { display: flex; gap: 5px; align-items: center; flex-shrink: 0; }
+    .header-meta-strip {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-top: 0.5rem; padding: 0.35rem 0.65rem; border-radius: 0.7rem;
+      background: rgba(0,0,0,0.26); border: 1px solid rgba(251,191,36,0.3);
+    }
+    .role-tag-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 800;
+      background: rgba(251,191,36,0.2); border: 1px solid rgba(251,191,36,0.55); color: #fef3c7;
+    }
+    .ver-tag-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px; font-size: 0.68rem; font-weight: 800;
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.28); color: #e2e8f0;
+    }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px;
+      border-radius: 999px; font-size: 0.72rem; font-weight: 800; border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.14); color: #fff; cursor: pointer; white-space: nowrap;
+    }
+    .sync-pill.pending { background: #d97706; border-color: #fbbf24; }
+    .sync-pill.offline { background: #dc2626; border-color: #fca5a5; }
+    .header-controls {
+      display: grid; grid-template-columns: 1.2fr 1fr; gap: 0.45rem;
+      margin-top: 0.52rem; width: 100%; align-items: center;
+    }
+    .header-controls select, .header-controls input {
+      width: 100%; min-width: 0; padding: 0.46rem 0.55rem; border-radius: 0.65rem; border: none;
+      font-size: 0.82rem; font-weight: 800; color: #0f172a; background: #fff;
+    }
+    .header-date-wrap { display: flex; gap: 4px; align-items: center; }
+    .header-hijri-bar {
+      margin-top: 0.45rem; padding: 0.34rem 0.7rem; border-radius: 0.65rem;
+      background: linear-gradient(135deg, rgba(217,119,6,0.3), rgba(245,158,11,0.15));
+      border: 1px solid rgba(251,191,36,0.55); color: #fef3c7; font-size: 0.85rem; font-weight: 900;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+
+    /* البطاقات والمحتوى */
+    .container { padding: 0.75rem; width: 100%; max-width: 680px; margin: 0 auto; }
+    .view-panel { display: none; }
+    .view-panel.active { display: block; }
+
+    .student-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 1rem;
+      padding: 0.9rem; margin-bottom: 0.75rem; box-shadow: 0 2px 10px rgba(15,23,42,0.05);
+    }
+    .sc-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+    .sc-name { font-weight: 900; font-size: 0.98rem; color: var(--primary-dark); }
+    .pts-badge {
+      background: linear-gradient(135deg, #fef3c7, #fde68a); color: #92400e;
+      border: 1px solid #f59e0b; padding: 4px 11px; border-radius: 999px; font-size: 0.84rem; font-weight: 900;
+    }
+    .m-input {
+      width: 100%; padding: 0.52rem 0.65rem; border-radius: 0.65rem; border: 1.5px solid #cbd5e1;
+      font-size: 0.85rem; color: var(--text); background: #f8fafc; outline: none; font-weight: 700;
+    }
+    .m-input:focus { border-color: var(--primary); background: #fff; }
+    .today-tag {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 800; margin: 2px;
+    }
+    .today-tag.pos { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .today-tag.neg { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+
+    /* بطاقة ولي الأمر الأنيقة (المجموع الكلي فقط) */
+    .parent-child-card {
+      background: linear-gradient(135deg, #ffffff 0%, #faf5ff 100%);
+      border: 1.5px solid #c4b5fd; border-top: 5px solid #6d28d9;
+      border-radius: 1.15rem; padding: 1.15rem 1rem; margin-bottom: 0.85rem;
+      box-shadow: 0 6px 20px rgba(109, 40, 217, 0.1);
+      display: flex; align-items: center; justify-content: space-between; gap: 0.8rem;
+    }
+    .parent-total-box {
+      background: linear-gradient(135deg, #d97706, #f59e0b); color: #fff;
+      border-radius: 1rem; padding: 0.65rem 1.15rem; text-align: center; min-width: 108px;
+      box-shadow: 0 6px 16px rgba(217, 119, 6, 0.35);
+    }
+    .parent-total-box strong { display: block; font-size: 1.65rem; font-weight: 900; line-height: 1.1; }
+    .parent-total-box span { font-size: 0.72rem; font-weight: 800; color: #fef3c7; }
+
+    /* الشريط السفلي */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; min-height: 62px; background: #fff;
+      padding-bottom: env(safe-area-inset-bottom);
+      border-top: 1.5px solid var(--border); display: flex; justify-content: space-around; align-items: center;
+      z-index: 60; box-shadow: 0 -4px 16px rgba(0,0,0,0.06);
+    }
+    .bnav-item {
+      flex: 1; height: 100%; border: none; background: transparent; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      font-size: 0.78rem; font-weight: 800; cursor: pointer; padding: 6px 0;
+    }
+    .bnav-item i { font-size: 1.2rem; }
+    .bnav-item.active { color: var(--primary); }
+    .bnav-item.active i { color: var(--gold); }
+
+    #m-toast {
+      position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
+      background: #0f172a; color: #fff; padding: 0.65rem 1.2rem; border-radius: 999px;
+      font-size: 0.85rem; font-weight: 800; box-shadow: 0 8px 20px rgba(0,0,0,0.28);
+      z-index: 200; display: none; white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- شاشة الدخول -->
+  <section id="login-view">
+    <div class="login-card">
+      <img id="login-logo-img" src="icon.png" alt="شعار الصعود للقمة">
+      <h1 id="login-program-title">الصعود للقمة</h1>
+      <p id="login-subtitle">تطبيق المعلمين ومنسوبي المدرسة وأولياء الأمور</p>
+
+      <div id="saved-creds-banner" class="hidden" style="background:rgba(251,191,36,0.2);border:1px solid rgba(251,191,36,0.5);border-radius:0.8rem;padding:0.65rem 0.85rem;margin-bottom:0.85rem;font-size:0.82rem;color:#fef3c7;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+        <span id="saved-creds-label" style="font-weight:800;">✓ بياناتك محفوظة — اضغط دخول مباشرة</span>
+        <button type="button" onclick="clearSavedMobileCreds()" style="background:rgba(220,38,38,0.85);color:#fff;border:none;border-radius:6px;padding:3px 8px;font-size:0.74rem;font-weight:800;cursor:pointer;">حساب آخر</button>
+      </div>
+
+      <div class="field">
+        <label>رمز المدرسة (يُؤخذ من إدارة المدرسة):</label>
+        <input type="text" id="inp-center-code" dir="ltr" placeholder="QMH-XXXX" style="text-transform:uppercase;">
+      </div>
+      <div class="field">
+        <label>الرقم السري الخاص بك:</label>
+        <input type="password" id="inp-pin" inputmode="numeric" placeholder="••••" onkeydown="if(event.key==='Enter') handleMobileLogin()">
+      </div>
+
+      <label style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:0.9rem;font-size:0.84rem;font-weight:700;color:#fde68a;cursor:pointer;">
+        <input type="checkbox" id="chk-remember-mobile" checked style="width:18px;height:18px;accent-color:#f59e0b;cursor:pointer;">
+        <span>حفظ بيانات الدخول للدخول السريع</span>
+      </label>
+
+      <div id="cloud-advanced-box" class="hidden" style="margin-top:0.4rem;">
+        <div class="field">
+          <label>رابط سحابة المدرسة (Supabase URL):</label>
+          <input type="text" id="inp-cloud-url" dir="ltr" placeholder="https://xxxx.supabase.co" style="font-size:0.84rem;">
+        </div>
+        <div class="field">
+          <label>مفتاح سحابة المدرسة (Anon Key):</label>
+          <input type="password" id="inp-cloud-key" dir="ltr" placeholder="eyJ..." style="font-size:0.84rem;">
+        </div>
+      </div>
+
+      <button type="button" class="btn-main" id="btn-login" onclick="handleMobileLogin()">
+        <i class="fas fa-sign-in-alt"></i> دخول إلى التطبيق
+      </button>
+      <p id="login-err" style="color:#fecaca;margin-top:0.75rem;font-size:0.84rem;display:none;"></p>
+      <div class="cloud-toggle" onclick="document.getElementById('cloud-advanced-box').classList.toggle('hidden')">
+        إعدادات اتصال السحابة الخاصة بالمدرسة
+      </div>
+      <div style="margin-top:0.85rem;">
+        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 1 (v1)</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- واجهة التطبيق -->
+  <section id="app-view" class="hidden">
+    <header class="app-header">
+      <div class="header-top">
+        <div class="header-brand">
+          <img id="m-logo" src="icon.png" alt="شعار">
+          <div class="header-brand-text">
+            <h2 id="m-user-title">الصعود للقمة</h2>
+            <small id="m-center-title">المدرسة</small>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="sync-pill" id="m-sync-btn" onclick="syncMobileNow(true)">
+            <i class="fas fa-sync-alt"></i> <span id="m-sync-text">متزامن</span>
+          </button>
+          <button type="button" class="sync-pill" onclick="logoutMobile()" title="خروج" style="padding:5px 8px;">
+            <i class="fas fa-sign-out-alt"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="header-meta-strip">
+        <span id="m-role-pill" class="role-tag-pill"><i class="fas fa-user"></i> المستخدم</span>
+        <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 1 (v1)</span>
+      </div>
+
+      <div class="header-controls" id="m-header-controls">
+        <select id="m-class-select" onchange="this.blur(); renderMobileActiveView()"></select>
+        <div class="header-date-wrap">
+          <button type="button" id="btn-m-date-prev" onclick="shiftMobileDate(-1)" style="padding:0.42rem 0.5rem;border-radius:0.55rem;border:none;background:rgba(255,255,255,0.22);color:#fff;font-weight:900;cursor:pointer;">◀</button>
+          <input type="date" id="m-date-input" onchange="onMobileDateChange()">
+          <button type="button" id="btn-m-date-next" onclick="shiftMobileDate(1)" style="padding:0.42rem 0.5rem;border-radius:0.55rem;border:none;background:rgba(255,255,255,0.22);color:#fff;font-weight:900;cursor:pointer;">▶</button>
+        </div>
+      </div>
+
+      <div class="header-hijri-bar" id="m-hijri-date-bar">
+        <i class="fas fa-calendar-day" style="color:#fbbf24;"></i>
+        <span id="m-hijri-date-text">---</span>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- 1. تقييم الطلاب (للمعلم والوكيل والموجه ورائد النشاط والمدير) -->
+      <div id="panel-evaluate" class="view-panel active">
+        <div style="margin-bottom:0.7rem;">
+          <input type="text" id="m-std-search" class="m-input" placeholder="بحث سريع باسم الطالب..." oninput="renderMobileEvaluate()">
+        </div>
+        <div id="m-evaluate-list"></div>
+      </div>
+
+      <!-- 2. الترتيب والأوائل (للمنسوبين) -->
+      <div id="panel-ranking" class="view-panel">
+        <div id="m-ranking-list"></div>
+      </div>
+
+      <!-- 3. بوابة ولي الأمر (المجموع الكلي فقط لجميع الأبناء المرتبطين برقم الجوال) -->
+      <div id="panel-parent_totals" class="view-panel">
+        <div id="m-parent-totals-list"></div>
+      </div>
+    </main>
+
+    <nav class="bottom-nav" id="m-bottom-nav">
+      <button type="button" class="bnav-item active" id="bnav-evaluate" onclick="switchMobileTab('evaluate')">
+        <i class="fas fa-star"></i><span>تقييم الطلاب</span>
+      </button>
+      <button type="button" class="bnav-item" id="bnav-ranking" onclick="switchMobileTab('ranking')">
+        <i class="fas fa-trophy"></i><span>الترتيب والأوائل</span>
+      </button>
+    </nav>
+  </section>
+
+  <div id="m-toast"></div>
+  <script src="mobile-app.js?v=1"></script>
+</body>
+</html>
