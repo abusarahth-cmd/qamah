@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 5)</title>
+    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 6)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -233,9 +233,22 @@
         .nav-item.nav-item-subscription.active { border: 2px solid #fef08a !important; }
 
         .sidebar-footer {
-            padding: 0.65rem 0.9rem; border-top: 1px solid rgba(255,255,255,0.14);
+            padding: 0.55rem 0.7rem; border-top: 1px solid rgba(255,255,255,0.14);
             background: rgba(0,0,0,0.28); display: flex; align-items: center; justify-content: space-between;
-            gap: 0.45rem; font-size: 0.77rem; color: #dbeafe; flex-shrink: 0;
+            gap: 0.4rem; font-size: 0.77rem; color: #dbeafe; flex-shrink: 0;
+        }
+        .sidebar-version-btn {
+            display: inline-flex; align-items: center; gap: 5px;
+            background: transparent; color: #dbeafe; border: 1px solid transparent;
+            border-radius: 7px; padding: 4px 7px; font-size: 0.77rem; font-weight: 800;
+            cursor: pointer; transition: 0.16s;
+        }
+        .sidebar-version-btn:hover {
+            background: rgba(255,255,255,0.14); border-color: rgba(251,191,36,0.45); color: #fef08a;
+        }
+        .sidebar-version-btn.update-ready {
+            background: linear-gradient(135deg, #d97706, #f59e0b); color: #fff;
+            border-color: #fef08a; box-shadow: 0 2px 10px rgba(245,158,11,0.45);
         }
 
         /* المحتوى الرئيسي والهيدر + التكيف التلقائي مع كافة مقاسات الشاشات */
@@ -245,8 +258,9 @@
         body.sidebar-collapsed .sidebar-header p,
         body.sidebar-collapsed .role-pill-sidebar,
         body.sidebar-collapsed .nav-item span,
-        body.sidebar-collapsed .sidebar-footer span,
-        body.sidebar-collapsed .sidebar-footer button { display: none !important; }
+        body.sidebar-collapsed .sidebar-footer .sidebar-version-btn span,
+        body.sidebar-collapsed .sidebar-footer #btn-sidebar-update-check { display: none !important; }
+        body.sidebar-collapsed .sidebar-footer { justify-content: center; padding: 0.55rem 0.25rem; }
         body.sidebar-collapsed .nav-item { justify-content: center; padding: 0.65rem 0; }
         body.sidebar-collapsed .nav-item.nav-item-subscription { margin: 0.35rem 0.45rem; padding: 0.6rem 0; }
         .sidebar-toggle-btn {
@@ -640,7 +654,7 @@
             <div style="text-align:center;">
                 <img src="icon.png" alt="الصعود للقمة" style="width:78px;height:78px;border-radius:18px;border:2px solid #fbbf24;margin-bottom:0.75rem;box-shadow:0 6px 20px rgba(251,191,36,0.35);">
                 <h1 style="font-size:1.6rem;font-weight:900;color:#fff;">مرحباً بك في برنامج الصعود للقمة</h1>
-                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 5</p>
+                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 6</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -786,12 +800,12 @@
         </ul>
 
         <div class="sidebar-footer">
-            <span style="display:inline-flex;align-items:center;gap:5px;font-weight:800;">
-                <i class="fas fa-code-branch" style="color:#fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 5 (v5)</span>
-            </span>
-            <button type="button" onclick="checkForAppUpdates(true)" style="background:rgba(255,255,255,0.14);color:#fff;border:1px solid rgba(251,191,36,0.4);border-radius:6px;padding:3px 8px;font-size:0.74rem;font-weight:700;cursor:pointer;">
-                <i class="fas fa-sync-alt"></i> تحديث
+            <button type="button" id="btn-sidebar-version" class="sidebar-version-btn" onclick="handleSidebarVersionClick()" title="اضغط للتحقق من التحديثات الجديدة الآن">
+                <i id="sidebar-version-icon" class="fas fa-code-branch" style="color:#fbbf24;"></i>
+                <span id="sidebar-app-version">الإصدار 6 (v6)</span>
+            </button>
+            <button type="button" id="btn-sidebar-update-check" onclick="handleSidebarVersionClick()" title="التحقق من وجود تحديثات جديدة" style="background:rgba(255,255,255,0.14);color:#fff;border:1px solid rgba(251,191,36,0.45);border-radius:6px;padding:3px 8px;font-size:0.74rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
+                <i id="sidebar-update-spin-icon" class="fas fa-sync-alt"></i> <span id="sidebar-update-btn-label">تحديث</span>
             </button>
         </div>
     </aside>
@@ -1417,9 +1431,9 @@
                 </div>
 
                 <div class="grid-2">
-                    <!-- بيانات المدرسة والهوية -->
+                    <!-- بيانات المدرسة والقسم -->
                     <div class="card">
-                        <div class="card-title"><span><i class="fas fa-school"></i> بيانات المدرسة والهوية اللونية</span></div>
+                        <div class="card-title"><span><i class="fas fa-school"></i> بيانات المدرسة والقسم (بنين / بنات)</span></div>
                         <div class="form-grid">
                             <div class="form-group"><label>اسم البرنامج:</label><input type="text" id="set-center-name" class="form-control" placeholder="الصعود للقمة"></div>
                             <div class="form-group"><label>اسم المدرسة:</label><input type="text" id="set-org-name" class="form-control" placeholder="مثال: مدرسة الملك فهد الابتدائية"></div>
@@ -1433,10 +1447,10 @@
                                 </select>
                             </div>
                             <div class="form-group">
-                                <label>الهوية اللونية للمدرسة:</label>
-                                <select id="set-gender" class="form-control">
-                                    <option value="boys">مدارس البنين (الأزرق الملكي والذهبي)</option>
-                                    <option value="girls">مدارس البنات (البنفسجي الملكي والذهبي)</option>
+                                <label>القسم (بنين / بنات):</label>
+                                <select id="set-gender" class="form-control" onchange="updateSectionGenderLive(this.value)">
+                                    <option value="boys">بنين (الطلاب / المعلمون — الهوية الزرقاء والذهبية)</option>
+                                    <option value="girls">بنات (الطالبات / المعلمات — الهوية البنفسجية والذهبية)</option>
                                 </select>
                             </div>
                             <div class="form-group">
@@ -1514,9 +1528,9 @@
                     <div class="card" style="border-right:4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color:#0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 5 (v5)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 6 (v6)</span>
                         </div>
-                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 5 (v5)</div>
+                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 6 (v6)</div>
                         <div id="updater-settings-progress-wrap" style="display:none;margin-bottom:0.8rem;">
                             <div style="display:flex;justify-content:space-between;font-size:0.8rem;font-weight:700;color:#0369a1;margin-bottom:0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>

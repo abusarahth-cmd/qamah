@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 5 (v5)';
+  const APP_VERSION_LABEL = 'الإصدار 6 (v6)';
   const SESSION_KEY = 'qamah_mobile_session_v1';
   const SAVED_CREDS_KEY = 'qamah_mobile_saved_creds_v1';
   const PENDING_KEY = 'qamah_mobile_pending_v1';
@@ -26,6 +26,73 @@
     activity_leader: 'رائد نشاط',
     principal: 'مدير'
   };
+
+  const JOB_TITLE_LABELS_GIRLS = {
+    teacher: 'معلمة',
+    deputy: 'وكيلة',
+    counselor: 'موجهة',
+    activity_leader: 'رائدة نشاط',
+    principal: 'مديرة'
+  };
+
+  function isGirlsMobile() {
+    if (session && session.centerMeta && session.centerMeta.gender) {
+      return session.centerMeta.gender === 'girls';
+    }
+    const qG = new URLSearchParams(window.location.search).get('g');
+    if (qG) return qG === 'girls';
+    const saved = loadSavedCreds();
+    return Boolean(saved && saved.gender === 'girls');
+  }
+
+  function getMobileJobLabel(code) {
+    const map = isGirlsMobile() ? JOB_TITLE_LABELS_GIRLS : JOB_TITLE_LABELS;
+    return map[code] || map.teacher;
+  }
+
+  function toWesternDigits(str) {
+    const ar = '٠١٢٣٤٥٦٧٨٩', fa = '۰۱۲۳۴۵۶۷۸۹';
+    return String(str === undefined || str === null ? '' : str).replace(/[٠-٩۰-۹]/g, (ch) => {
+      const i = ar.indexOf(ch);
+      if (i >= 0) return String(i);
+      const j = fa.indexOf(ch);
+      return j >= 0 ? String(j) : ch;
+    });
+  }
+
+  function getGradeSortOrder(grade) {
+    const s = toWesternDigits(String(grade || '').trim()).replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
+    let stageWeight = 400;
+    if (s.includes('ابتدا')) stageWeight = 100;
+    else if (s.includes('متوسط')) stageWeight = 200;
+    else if (s.includes('ثانو')) stageWeight = 300;
+    let ordWeight = 99;
+    if (s.includes('الاول') || s.includes('اول') || /(^|\s)1(\s|$)/.test(s)) ordWeight = 1;
+    else if (s.includes('الثاني') || s.includes('ثاني') || /(^|\s)2(\s|$)/.test(s)) ordWeight = 2;
+    else if (s.includes('الثالث') || s.includes('ثالث') || /(^|\s)3(\s|$)/.test(s)) ordWeight = 3;
+    else if (s.includes('الرابع') || s.includes('رابع') || /(^|\s)4(\s|$)/.test(s)) ordWeight = 4;
+    else if (s.includes('الخامس') || s.includes('خامس') || /(^|\s)5(\s|$)/.test(s)) ordWeight = 5;
+    else if (s.includes('السادس') || s.includes('سادس') || /(^|\s)6(\s|$)/.test(s)) ordWeight = 6;
+    return stageWeight + ordWeight;
+  }
+
+  function getClassSortOrder(className) {
+    const clean = toWesternDigits(String(className || '')).replace(/^فصل\s*/i, '').trim();
+    const num = parseInt(clean, 10);
+    if (!isNaN(num)) return { num, str: clean };
+    return { num: 9999, str: clean };
+  }
+
+  function compareGradeAndClass(gA, cA, gB, cB) {
+    const dG = getGradeSortOrder(gA) - getGradeSortOrder(gB);
+    if (dG !== 0) return dG;
+    const sG = String(gA || '').localeCompare(String(gB || ''), 'ar');
+    if (sG !== 0) return sG;
+    const oA = getClassSortOrder(cA);
+    const oB = getClassSortOrder(cB);
+    if (oA.num !== oB.num) return oA.num - oB.num;
+    return oA.str.localeCompare(oB.str, 'ar', { numeric: true });
+  }
 
   let session = null;
   let pending = { pointLogs: [] };
@@ -107,7 +174,7 @@
     } catch (e) { return null; }
   }
 
-  function updateDynamicManifestWithCurrentPrefs(centerCode, url, key, pin, roleHint, pn, on) {
+  function updateDynamicManifestWithCurrentPrefs(centerCode, url, key, pin, roleHint, pn, on, genderHint) {
     try {
       const base = new URL('./', window.location.href).href;
       const startParams = new URLSearchParams();
@@ -118,9 +185,10 @@
       if (roleHint) startParams.set('role', roleHint);
       if (pn) startParams.set('pn', pn);
       if (on) startParams.set('on', on);
+      if (genderHint) startParams.set('g', genderHint);
       const fullStartUrl = startParams.toString() ? `${base}?${startParams.toString()}` : window.location.href;
-      const icon512 = new URL('icon.png?v=5', base).href;
-      const icon180 = new URL('apple-touch-icon.png?v=5', base).href;
+      const icon512 = new URL('icon.png?v=6', base).href;
+      const icon180 = new URL('apple-touch-icon.png?v=6', base).href;
       const title = (pn || 'الصعود للقمة').trim();
       const isParent = roleHint === 'parent';
       const manifestObj = {
@@ -265,7 +333,7 @@
   async function parseQueryParamsAndRecoverPrefs() {
     const q = new URLSearchParams(window.location.search);
     let c = q.get('c'), u = q.get('u'), k = q.get('k'), p = q.get('p');
-    const pn = q.get('pn'), on = q.get('on'), roleHint = q.get('role');
+    const pn = q.get('pn'), on = q.get('on'), roleHint = q.get('role'), gHint = q.get('g');
 
     // استرجاع احتياطي من Cache API إن فُتح التطبيق من الشاشة الرئيسية بدون معلمات في الرابط
     if (!u || !k || !c) {
@@ -285,14 +353,17 @@
     const loginView = document.getElementById('login-view');
     const btnLogin = document.getElementById('btn-login');
     const subEl = document.getElementById('login-subtitle');
+    const isGirls = gHint === 'girls' || (!gHint && isGirlsMobile());
     if (roleHint === 'parent') {
       if (loginView) loginView.classList.add('login-parent-theme');
-      if (subEl) subEl.textContent = on ? `${on} — بوابة ولي الأمر` : 'بوابة ولي الأمر — متابعة مجموع نقاط الأبناء';
-      if (btnLogin) btnLogin.innerHTML = '<i class="fas fa-sign-in-alt"></i> دخول لعرض نقاط أبنائي';
+      if (subEl) subEl.textContent = on ? `${on} — بوابة ولي الأمر` : (isGirls ? 'بوابة ولي الأمر — متابعة مجموع نقاط البنات' : 'بوابة ولي الأمر — متابعة مجموع نقاط الأبناء');
+      if (btnLogin) btnLogin.innerHTML = isGirls ? '<i class="fas fa-sign-in-alt"></i> دخول لعرض نقاط بناتي' : '<i class="fas fa-sign-in-alt"></i> دخول لعرض نقاط أبنائي';
     } else if (pn || on) {
       const titleEl = document.getElementById('login-program-title');
       if (titleEl && pn) { titleEl.textContent = pn; document.title = pn; }
       if (subEl && on) subEl.textContent = on;
+    } else if (isGirls && subEl) {
+      subEl.textContent = 'تطبيق المعلمات ومنسوبات المدرسة وأولياء الأمور';
     }
 
     applySavedCredsToLoginForm();
@@ -307,6 +378,7 @@
           centerCode: (c || document.getElementById('inp-center-code').value || '').toUpperCase(),
           pin: p || document.getElementById('inp-pin').value || '',
           role: roleHint || '',
+          gender: gHint || (isGirls ? 'girls' : 'boys'),
           programTitle: pn || '',
           schoolName: on || ''
         }
@@ -315,7 +387,7 @@
         (c || document.getElementById('inp-center-code').value || '').toUpperCase(),
         cfg.url, cfg.key,
         p || document.getElementById('inp-pin').value || '',
-        roleHint || '', pn || '', on || ''
+        roleHint || '', pn || '', on || '', gHint || (isGirls ? 'girls' : 'boys')
       );
     } else {
       document.getElementById('cloud-advanced-box').classList.remove('hidden');
@@ -382,10 +454,12 @@
 
       const progTitle = (session.centerMeta && session.centerMeta.name) || 'الصعود للقمة';
       const schoolName = (session.centerMeta && session.centerMeta.organization) || '';
+      const genderVal = (session.centerMeta && session.centerMeta.gender) || 'boys';
       const remCb = document.getElementById('chk-remember-mobile');
       if (!remCb || remCb.checked) {
         saveCredsEverywhere({
           centerCode, pin, role,
+          gender: genderVal,
           userName: session.userName,
           programTitle: progTitle,
           schoolName: schoolName,
@@ -395,7 +469,7 @@
         localStorage.removeItem(SAVED_CREDS_KEY);
       }
       // تثبيت الرابط والـ Manifest الديناميكي حتى عند إضافة التطبيق للشاشة الرئيسية بعد تسجيل الدخول
-      updateDynamicManifestWithCurrentPrefs(centerCode, cfg.url, cfg.key, pin, role, progTitle, schoolName);
+      updateDynamicManifestWithCurrentPrefs(centerCode, cfg.url, cfg.key, pin, role, progTitle, schoolName, genderVal);
 
       enterAppView();
       toast(`أهلاً بك ${session.userName}`);
@@ -467,9 +541,11 @@
   function applyMobileHeaderBranding() {
     if (!session) return;
     const isParent = session.role === 'parent';
+    const girls = isGirlsMobile();
     document.body.classList.toggle('role-parent', isParent);
+    document.body.classList.toggle('theme-girls', girls && !isParent);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', isParent ? '#4c1d95' : '#1e3a8a');
+    if (metaTheme) metaTheme.setAttribute('content', isParent ? '#4c1d95' : (girls ? '#581c87' : '#1e3a8a'));
 
     const progName = (session.centerMeta && session.centerMeta.name) || 'الصعود للقمة';
     const schoolName = (session.centerMeta && session.centerMeta.organization) || 'المدرسة';
@@ -478,15 +554,21 @@
     document.getElementById('m-center-title').textContent = isParent ? `${schoolName} — بوابة ولي الأمر` : schoolName;
     if (session.centerMeta && session.centerMeta.logo) document.getElementById('m-logo').src = session.centerMeta.logo;
 
+    const searchEl = document.getElementById('m-std-search');
+    if (searchEl) searchEl.placeholder = girls ? 'بحث سريع باسم الطالبة...' : 'بحث سريع باسم الطالب...';
+    const evalNavSpan = document.querySelector('#bnav-evaluate span');
+    if (evalNavSpan) evalNavSpan.textContent = girls ? 'تقييم الطالبات' : 'تقييم الطلاب';
+
     const rolePill = document.getElementById('m-role-pill');
     if (rolePill) {
       if (isParent) {
         const cnt = (session.students || []).length;
-        rolePill.innerHTML = `<i class="fas fa-user-friends"></i> ولي الأمر (${cnt === 1 ? 'ابن واحد' : cnt + ' أبناء'}) • اطلاع فقط`;
+        const cntLbl = girls ? (cnt === 1 ? 'ابنة واحدة' : cnt + ' بنات') : (cnt === 1 ? 'ابن واحد' : cnt + ' أبناء');
+        rolePill.innerHTML = `<i class="fas fa-user-friends"></i> ولي الأمر (${cntLbl}) • اطلاع فقط`;
       } else if (session.role === 'admin') {
-        rolePill.innerHTML = `<i class="fas fa-user-shield"></i> المشرف العام: ${esc(session.userName)}`;
+        rolePill.innerHTML = `<i class="fas fa-user-shield"></i> ${girls ? 'المشرفة العامة' : 'المشرف العام'}: ${esc(session.userName)}`;
       } else {
-        const jtLabel = JOB_TITLE_LABELS[session.jobTitle] || 'معلم';
+        const jtLabel = getMobileJobLabel(session.jobTitle);
         rolePill.innerHTML = `<i class="fas fa-id-badge"></i> ${esc(jtLabel)}: ${esc(session.userName)}`;
       }
     }
@@ -498,7 +580,7 @@
     const sel = document.getElementById('m-class-select');
     if (!sel || !session) return;
     const prev = sel.value;
-    const classes = session.classes || [];
+    const classes = (session.classes || []).slice().sort((a, b) => compareGradeAndClass(a.grade, a.className, b.grade, b.className));
     let html = '';
     if (classes.length > 1) html += '<option value="all">جميع الصفوف والفصول المسندة</option>';
     html += classes.map((c) => `<option value="${esc(c.id)}">${esc(c.grade)} — فصل ${esc(c.className)}</option>`).join('');
@@ -571,7 +653,7 @@
       if (cId && cId !== 'all' && s.classId !== cId) return false;
       if (q && !`${s.name} ${s.grade || ''} ${s.className || ''}`.toLowerCase().includes(q)) return false;
       return true;
-    }).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    }).sort((a, b) => compareGradeAndClass(a.grade, a.className, b.grade, b.className) || a.name.localeCompare(b.name, 'ar'));
   }
 
   window.renderMobileActiveView = function () {
@@ -594,16 +676,20 @@
   function renderParentTotals() {
     const wrap = document.getElementById('m-parent-totals-list');
     if (!wrap) return;
-    const sons = session.students || [];
+    const sons = (session.students || []).slice().sort((a, b) => compareGradeAndClass(a.grade, a.className, b.grade, b.className) || a.name.localeCompare(b.name, 'ar'));
+    const girls = isGirlsMobile();
+    const childPhrase = girls
+      ? (sons.length > 1 ? 'جميع بناتكم' : 'ابنتكم')
+      : (sons.length > 1 ? 'جميع أبنائكم' : 'ابنكم');
 
     const notice = `
       <div style="background:#f5f3ff;border:1.5px solid #c4b5fd;border-radius:0.9rem;padding:0.7rem 0.9rem;margin-bottom:0.85rem;font-size:0.82rem;color:#4c1d95;font-weight:700;text-align:center;">
         <i class="fas fa-eye" style="color:#6d28d9;"></i>
-        بوابة ولي الأمر (للاطلاع فقط) — يعرض المجموع الكلي لنقاط ${sons.length > 1 ? 'جميع أبنائكم' : 'ابنكم'} بتحديث مباشر
+        بوابة ولي الأمر (للاطلاع فقط) — يعرض المجموع الكلي لنقاط ${childPhrase} بتحديث مباشر
       </div>`;
 
     if (sons.length === 0) {
-      wrap.innerHTML = notice + '<div class="student-card" style="text-align:center;color:var(--muted);padding:1.5rem;">لا يوجد طلاب مرتبطون برقم الجوال هذا حالياً.</div>';
+      wrap.innerHTML = notice + `<div class="student-card" style="text-align:center;color:var(--muted);padding:1.5rem;">${girls ? 'لا توجد طالبات مرتبطات برقم الجوال هذا حالياً.' : 'لا يوجد طلاب مرتبطون برقم الجوال هذا حالياً.'}</div>`;
       return;
     }
 
@@ -643,16 +729,17 @@
     });
 
     const rules = session.criteria || [];
-    const jtLabel = JOB_TITLE_LABELS[session.jobTitle] || 'معلم';
+    const girls = isGirlsMobile();
+    const jtLabel = getMobileJobLabel(session.jobTitle);
 
     const banner = `
       <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:0.85rem;padding:0.65rem 0.85rem;margin-bottom:0.75rem;font-size:0.8rem;color:#1e3a8a;font-weight:700;">
         <i class="fas fa-star" style="color:#d97706;"></i>
-        تقييم طلاب اليوم (<strong>${esc(formatHijriDate(date, true))}</strong>) — الصفة: <strong>${esc(jtLabel)}</strong>. تتعدل نقاط الطالب وشاشة التميز فوراً عند الإضافة أو الخصم.
+        تقييم ${girls ? 'طالبات' : 'طلاب'} اليوم (<strong>${esc(formatHijriDate(date, true))}</strong>) — الصفة: <strong>${esc(jtLabel)}</strong>. تتعدل نقاط ${girls ? 'الطالبة' : 'الطالب'} وشاشة التميز فوراً عند الإضافة أو الخصم.
       </div>`;
 
     if (list.length === 0) {
-      wrap.innerHTML = banner + '<div class="student-card" style="text-align:center;color:var(--muted);padding:1.4rem;">لا يوجد طلاب في الفصول المسندة.</div>';
+      wrap.innerHTML = banner + `<div class="student-card" style="text-align:center;color:var(--muted);padding:1.4rem;">${girls ? 'لا توجد طالبات في الفصول المسندة.' : 'لا يوجد طلاب في الفصول المسندة.'}</div>`;
       return;
     }
 
@@ -800,7 +887,7 @@
     const wrap = document.getElementById('m-ranking-list');
     if (!wrap) return;
     if (list.length === 0) {
-      wrap.innerHTML = '<div class="student-card" style="text-align:center;color:var(--muted);">لا يوجد طلاب.</div>';
+      wrap.innerHTML = `<div class="student-card" style="text-align:center;color:var(--muted);">${isGirlsMobile() ? 'لا توجد طالبات.' : 'لا يوجد طلاب.'}</div>`;
       return;
     }
     wrap.innerHTML = list.map((r, i) => {
@@ -859,6 +946,7 @@
     return JSON.stringify({
       n: (session.centerMeta && session.centerMeta.name) || '',
       o: (session.centerMeta && session.centerMeta.organization) || '',
+      g: (session.centerMeta && session.centerMeta.gender) || 'boys',
       cr: (session.criteria || []).map((x) => `${x.id}:${x.name}:${x.points}:${x.visibility || 'all'}`),
       c: (session.classes || []).map((x) => `${x.id}:${x.grade}:${x.className}`),
       s: (session.students || []).map((x) => `${x.id}:${x.name}:${x.grade}:${x.className}:${x.totalPoints || 0}`),
@@ -962,7 +1050,8 @@
       updateDynamicManifestWithCurrentPrefs(
         session.centerCode, cfg.url, cfg.key, session.pin, session.role,
         (session.centerMeta && session.centerMeta.name) || 'الصعود للقمة',
-        (session.centerMeta && session.centerMeta.organization) || ''
+        (session.centerMeta && session.centerMeta.organization) || '',
+        (session.centerMeta && session.centerMeta.gender) || 'boys'
       );
       enterAppView();
       if (navigator.onLine) syncMobileNow(false);

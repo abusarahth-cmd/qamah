@@ -18,12 +18,206 @@
   const MOBILE_PORTAL_URL = 'https://abusarahth-cmd.github.io/qamah/';
 
   const JOB_TITLES = {
-    teacher: { label: 'معلم', badge: 'badge-info', icon: 'fa-chalkboard-teacher' },
-    deputy: { label: 'وكيل', badge: 'badge-purple', icon: 'fa-user-tie' },
-    counselor: { label: 'موجه', badge: 'badge-success', icon: 'fa-compass' },
-    activity_leader: { label: 'رائد نشاط', badge: 'badge-warning', icon: 'fa-running' },
-    principal: { label: 'مدير', badge: 'badge-gold', icon: 'fa-user-shield' }
+    teacher: { label: 'معلم', labelGirls: 'معلمة', badge: 'badge-info', icon: 'fa-chalkboard-teacher' },
+    deputy: { label: 'وكيل', labelGirls: 'وكيلة', badge: 'badge-purple', icon: 'fa-user-tie' },
+    counselor: { label: 'موجه', labelGirls: 'موجهة', badge: 'badge-success', icon: 'fa-compass' },
+    activity_leader: { label: 'رائد نشاط', labelGirls: 'رائدة نشاط', badge: 'badge-warning', icon: 'fa-running' },
+    principal: { label: 'مدير', labelGirls: 'مديرة', badge: 'badge-gold', icon: 'fa-user-shield' }
   };
+
+  let lastUpdaterState = null;
+  const originalTextNodeMap = new WeakMap();
+  const originalPlaceholderMap = new WeakMap();
+
+  function isGirlsMode() {
+    return Boolean(appData && appData.center && appData.center.gender === 'girls');
+  }
+
+  function getGenderTerms() {
+    const g = isGirlsMode();
+    return {
+      isGirls: g,
+      student: g ? 'طالبة' : 'طالب',
+      studentAcc: g ? 'طالبةً' : 'طالباً',
+      theStudent: g ? 'الطالبة' : 'الطالب',
+      forStudent: g ? 'للطالبة' : 'للطالب',
+      students: g ? 'طالبات' : 'طلاب',
+      theStudents: g ? 'الطالبات' : 'الطلاب',
+      teacher: g ? 'معلمة' : 'معلم',
+      theTeacher: g ? 'المعلمة' : 'المعلم',
+      teachers: g ? 'معلمات' : 'معلمون',
+      theTeachers: g ? 'المعلمات' : 'المعلمون',
+      theTeachersGen: g ? 'المعلمات' : 'المعلمين',
+      staff: g ? 'موظفة' : 'موظف',
+      theStaff: g ? 'الموظفة' : 'الموظف',
+      theStaffPlural: g ? 'المنسوبات' : 'المنسوبون',
+      theStaffPluralGen: g ? 'المنسوبات' : 'المنسوبين',
+      supervisor: g ? 'المشرفة العامة' : 'المشرف العام',
+      topLabel: g ? 'المتصدرة' : 'المتصدر',
+      knights: g ? 'فارسات التميز' : 'فرسان التميز',
+      champion: g ? 'فارسة القمة' : 'فارس القمة',
+      son: g ? 'ابنة' : 'ابن',
+      sons: g ? 'بنات' : 'أبناء',
+      yourSon: g ? 'ابنتكم' : 'ابنكم',
+      yourSons: g ? 'بناتكم' : 'أبنائكم',
+      siblings: g ? 'الأخوات' : 'الإخوة',
+      sectionLabel: g ? 'قسم البنات' : 'قسم البنين',
+      allRolesList: g ? 'معلمة، وكيلة، موجهة، رائدة نشاط، مديرة' : 'معلم، وكيل، موجه، رائد نشاط، مدير',
+      leadershipRolesList: g ? 'وكيلة، موجهة، رائدة نشاط، مديرة' : 'وكيل، موجه، رائد نشاط، مدير'
+    };
+  }
+
+  const FEMINIZE_PHRASES = [
+    ['نظام التميز السلوكي والطلابي التفاعلي للمدارس', 'نظام التميز السلوكي للطالبات التفاعلي للمدارس'],
+    ['نظام التميز الطلابي والمدرسي', 'نظام التميز للطالبات والمدارس'],
+    ['نظام التميز الطلابي للمدارس', 'نظام التميز للطالبات للمدارس'],
+    ['المعلمون ومنسوبو المدرسة', 'المعلمات ومنسوبات المدرسة'],
+    ['المعلمين ومنسوبي المدرسة', 'المعلمات ومنسوبات المدرسة'],
+    ['المعلمون والمنسوبون', 'المعلمات والمنسوبات'],
+    ['المعلمين والمنسوبين', 'المعلمات والمنسوبات'],
+    ['معلم، وكيل، موجه، رائد نشاط، مدير', 'معلمة، وكيلة، موجهة، رائدة نشاط، مديرة'],
+    ['معلم/وكيل/موجه/رائد نشاط/مدير', 'معلمة/وكيلة/موجهة/رائدة نشاط/مديرة'],
+    ['وكيل، موجه، رائد نشاط، مدير', 'وكيلة، موجهة، رائدة نشاط، مديرة'],
+    ['معلمون وإداريون', 'معلمات وإداريات'],
+    ['المعلمون والإداريون', 'المعلمات والإداريات'],
+    ['معلم أو إداري', 'معلمة أو إدارية'],
+    ['موظف / معلم', 'موظفة / معلمة'],
+    ['معلم / موظف', 'معلمة / موظفة'],
+    ['الموظف / المعلم', 'الموظفة / المعلمة'],
+    ['لأكثر من معلم', 'لأكثر من معلمة'],
+    ['فرسان التميز', 'فارسات التميز'],
+    ['فارس القمة', 'فارسة القمة'],
+    ['جميع طلاب المدرسة', 'جميع طالبات المدرسة'],
+    ['أول 30 طالب', 'أول 30 طالبة'],
+    ['أوائل 20 طالباً', 'أوائل 20 طالبةً'],
+    ['20 طالباً', '20 طالبةً'],
+    ['20 طالب', '20 طالبة'],
+    ['بيانات الطلاب', 'بيانات الطالبات'],
+    ['إجمالي الطلاب', 'إجمالي الطالبات'],
+    ['عدد الطلاب', 'عدد الطالبات'],
+    ['جميع الطلاب', 'جميع الطالبات'],
+    ['اسم الطالب', 'اسم الطالبة'],
+    ['إضافة طالب', 'إضافة طالبة'],
+    ['طالب محدد', 'طالبة محددة'],
+    ['مدير المدرسة', 'مديرة المدرسة'],
+    ['المشرف العام', 'المشرفة العامة'],
+    ['للمشرف العام', 'للمشرفة العامة'],
+    ['بالمشرف العام', 'بالمشرفة العامة'],
+    ['للمشرف', 'للمشرفة'],
+    ['المشرف', 'المشرفة'],
+    ['رائد النشاط', 'رائدة النشاط'],
+    ['رائد نشاط', 'رائدة نشاط'],
+    ['أكثر من ابن', 'أكثر من ابنة'],
+    ['دمج الإخوة', 'دمج الأخوات'],
+    ['نقاط ابنه', 'نقاط ابنته'],
+    ['نقاط أبنائه', 'نقاط بناته'],
+    ['جميع أبنائه', 'جميع بناته'],
+    ['أبنائه', 'بناته'],
+    ['أبناءه', 'بناته'],
+    ['ابنه', 'ابنته'],
+    ['أبنائهم', 'بناتهم'],
+    ['أبنائكم', 'بناتكم'],
+    ['للطالب', 'للطالبة'],
+    ['الطالب', 'الطالبة'],
+    ['الطلاب', 'الطالبات'],
+    ['طالباً', 'طالبةً'],
+    ['طلاب', 'طالبات'],
+    ['طالب', 'طالبة'],
+    ['للمعلمين', 'للمعلمات'],
+    ['المعلمون', 'المعلمات'],
+    ['المعلمين', 'المعلمات'],
+    ['للمعلم', 'للمعلمة'],
+    ['المعلم', 'المعلمة'],
+    ['معلمون', 'معلمات'],
+    ['معلم', 'معلمة'],
+    ['الموظفين', 'الموظفات'],
+    ['الموظفون', 'الموظفات'],
+    ['الموظف', 'الموظفة'],
+    ['موظف', 'موظفة'],
+    ['المنسوبون', 'المنسوبات'],
+    ['المنسوبين', 'المنسوبات'],
+    ['والإداريون', 'والإداريات'],
+    ['وكيل', 'وكيلة'],
+    ['موجه', 'موجهة'],
+    ['مدير', 'مديرة'],
+    ['المتصدر', 'المتصدرة'],
+    ['مسجلون', 'مسجلات'],
+    ['يقيّم', 'تقيّم'],
+    ['يتقيد', 'تتقيد'],
+    ['لا يستطيع', 'لا تستطيع'],
+    ['تظهر له', 'تظهر لها'],
+    ['لصفته', 'لصفتها'],
+    ['لكل منهم', 'لكل منهن'],
+    ['أسند لهم', 'أسند لهن'],
+    ['أرسل التطبيق لهم', 'أرسل التطبيق لهن']
+  ].sort((a, b) => b[0].length - a[0].length);
+
+  const FEMINIZE_MAP = new Map(FEMINIZE_PHRASES);
+  const FEMINIZE_REGEX = new RegExp(
+    '(?<![\\u0621-\\u064A])(' +
+    FEMINIZE_PHRASES.map((p) => p[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') +
+    ')(?![\\u0621-\\u064A])',
+    'g'
+  );
+
+  function feminizeArabicUiText(text) {
+    if (!text) return text;
+    return String(text).replace(FEMINIZE_REGEX, (m) => FEMINIZE_MAP.get(m) || m);
+  }
+
+  function applyGenderTerminologyToDom() {
+    const girls = isGirlsMode();
+    const skipIds = new Set([
+      'set-gender', 'top-center-name', 'top-center-org', 'sidebar-program-name',
+      'sidebar-school-name', 'sidebar-role-badge', 'exc-screen-school',
+      'dash-leaderboard-tbody', 'dash-classes-summary-tbody', 'dash-recent-logs-tbody',
+      'students-tbody', 'teachers-tbody', 'pts-students-tbody', 'pts-recent-logs-tbody',
+      'excellence-rules-tbody', 'sr-movements-tbody', 'sr-summary-header',
+      'linked-devices-list', 'archives-list-container', 'archive-viewer-content',
+      'toast-container', 'cloud-schema-sql-box', 'pts-student-filter', 'cpts-student',
+      'std-grade-pills', 'exc-podium-area', 'exc-rest-area', 'pts-student-history-box',
+      'wa-preview-message', 'wa-preview-recipients-bar', 'access-qr-body'
+    ]);
+
+    function shouldSkipElement(el) {
+      if (!el || el.nodeType !== 1) return true;
+      const tag = el.tagName;
+      if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || tag === 'IFRAME' || tag === 'TBODY') return true;
+      if (el.id && skipIds.has(el.id)) return true;
+      if (el.hasAttribute && el.hasAttribute('data-no-gender-flip')) return true;
+      return false;
+    }
+
+    function walk(node) {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        const val = node.nodeValue;
+        if (!val || !val.trim()) return;
+        if (!originalTextNodeMap.has(node)) {
+          originalTextNodeMap.set(node, val);
+        }
+        const orig = originalTextNodeMap.get(node);
+        const next = girls ? feminizeArabicUiText(orig) : orig;
+        if (node.nodeValue !== next) node.nodeValue = next;
+        return;
+      }
+      if (node.nodeType === 1) {
+        if (shouldSkipElement(node)) return;
+        if (node.tagName === 'INPUT' && node.placeholder) {
+          if (!originalPlaceholderMap.has(node)) originalPlaceholderMap.set(node, node.placeholder);
+          const origPh = originalPlaceholderMap.get(node);
+          const nextPh = girls ? feminizeArabicUiText(origPh) : origPh;
+          if (node.placeholder !== nextPh) node.placeholder = nextPh;
+          return;
+        }
+        for (let ch = node.firstChild; ch; ch = ch.nextSibling) {
+          walk(ch);
+        }
+      }
+    }
+
+    walk(document.body);
+  }
 
   let currentPrintPreview = {
     title: 'تقرير الصعود للقمة',
@@ -461,7 +655,12 @@
   }
 
   function getJobTitleMeta(code) {
-    return JOB_TITLES[code] || JOB_TITLES.teacher;
+    const base = JOB_TITLES[code] || JOB_TITLES.teacher;
+    return {
+      label: isGirlsMode() ? base.labelGirls : base.label,
+      badge: base.badge,
+      icon: base.icon
+    };
   }
 
   window.toggleRowSelection = function (selector, checked) {
@@ -849,13 +1048,13 @@
     document.body.classList.toggle('theme-boys', g === 'boys');
 
     const progName = appData.center.name || 'الصعود للقمة';
-    const schoolName = appData.center.organization || 'نظام التميز الطلابي للمدارس';
-    const supName = appData.center.generalSupervisor || 'المشرف العام';
+    const schoolName = appData.center.organization || (g === 'girls' ? 'نظام التميز للطالبات للمدارس' : 'نظام التميز الطلابي للمدارس');
+    const supName = appData.center.generalSupervisor || (g === 'girls' ? 'المشرفة العامة' : 'المشرف العام');
     const logoSrc = appData.center.logo || 'icon.png';
 
     document.title = `${progName} — ${schoolName}`;
     document.getElementById('top-center-name').textContent = progName;
-    document.getElementById('top-center-org').textContent = `${schoolName} — ${g === 'girls' ? 'مدارس البنات' : 'مدارس البنين'}`;
+    document.getElementById('top-center-org').textContent = `${schoolName} — ${g === 'girls' ? 'قسم البنات' : 'قسم البنين'}`;
     document.getElementById('top-center-code-badge').textContent = `رمز المدرسة: ${appData.center.centerCode}`;
     document.getElementById('top-center-logo').src = logoSrc;
 
@@ -880,6 +1079,7 @@
     const setHijriPrev = document.getElementById('set-hijri-preview');
     if (setHijriPrev) setHijriPrev.textContent = formatHijriDate(todayStr(), true);
 
+    applyGenderTerminologyToDom();
     updateCloudStatusIndicators();
   }
 
@@ -954,12 +1154,14 @@
   // 5. لوحة التحكم
   // =========================================================================
   window.renderDashboard = function () {
+    const T = getGenderTerms();
     const sel = document.getElementById('dash-grade-filter');
     const prev = sel ? sel.value : 'all';
+    const sortedCircles = (appData.circles || []).slice().sort((a, b) => compareGradeAndClass(a.grade, a.className, b.grade, b.className));
     if (sel) {
       let opts = '<option value="all">جميع الصفوف والفصول</option>';
       getUniqueGrades().forEach((g) => { opts += `<option value="grade:${escapeHtml(g)}">صف: ${escapeHtml(g)}</option>`; });
-      (appData.circles || []).forEach((c) => { opts += `<option value="cls:${escapeHtml(c.id)}">${escapeHtml(c.grade)} - فصل ${escapeHtml(c.className)}</option>`; });
+      sortedCircles.forEach((c) => { opts += `<option value="cls:${escapeHtml(c.id)}">${escapeHtml(c.grade)} - فصل ${escapeHtml(c.className)}</option>`; });
       sel.innerHTML = opts;
       if (Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
     }
@@ -985,22 +1187,22 @@
     document.getElementById('stat-staff').textContent = (appData.teachers || []).length;
     const teachersOnly = (appData.teachers || []).filter((t) => (t.jobTitle || 'teacher') === 'teacher').length;
     const leadersCount = (appData.teachers || []).length - teachersOnly;
-    document.getElementById('stat-staff-sub').textContent = `معلمون: ${teachersOnly} | إدارة وتوجيه: ${leadersCount}`;
+    document.getElementById('stat-staff-sub').textContent = `${T.teachers}: ${teachersOnly} | إدارة وتوجيه: ${leadersCount}`;
     document.getElementById('stat-pos-points').textContent = `+${totalPos}`;
     document.getElementById('stat-neg-points-sub').textContent = `النقاط السلبية: ${totalNeg}`;
     document.getElementById('stat-net-points').textContent = totalPos + totalNeg;
-    document.getElementById('stat-top-student-sub').textContent = ranked.length > 0 ? `المتصدر: ${ranked[0].student.name} (${ranked[0].stats.net})` : 'المتصدر: ---';
+    document.getElementById('stat-top-student-sub').textContent = ranked.length > 0 ? `${T.topLabel}: ${ranked[0].student.name} (${ranked[0].stats.net})` : `${T.topLabel}: ---`;
 
     const lbBody = document.getElementById('dash-leaderboard-tbody');
     const top10 = ranked.slice(0, 10);
     lbBody.innerHTML = top10.length === 0
-      ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1.4rem;">لا يوجد طلاب بعد — ابدأ باستيراد الطلاب من نظام نور.</td></tr>'
+      ? `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1.4rem;">لا يوجد ${T.students} بعد — ابدأ باستيراد ${T.theStudents} من نظام نور.</td></tr>`
       : top10.map((r, i) => {
           const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
           return `
             <tr>
               <td><strong style="font-size:1rem;">${medal}</strong></td>
-              <td><strong style="cursor:pointer;color:var(--primary-dark);text-decoration:underline;" onclick="openStudentFullReport('${r.student.id}')" title="انقر لعرض التقرير الكامل لنقاط الطالب">${escapeHtml(r.student.name)}</strong></td>
+              <td><strong style="cursor:pointer;color:var(--primary-dark);text-decoration:underline;" onclick="openStudentFullReport('${r.student.id}')" title="انقر لعرض التقرير الكامل لنقاط ${T.theStudent}">${escapeHtml(r.student.name)}</strong></td>
               <td>${escapeHtml(r.student.grade || '---')}</td>
               <td>${escapeHtml(r.student.className || '---')}</td>
               <td><span class="badge badge-success">+${r.stats.positive}</span></td>
@@ -1073,21 +1275,23 @@
   }
 
   window.renderExcellenceScreen = function () {
+    const T = getGenderTerms();
     const logo = document.getElementById('exc-screen-logo');
     if (logo) logo.src = appData.center.logo || 'icon.png';
     const titleEl = document.getElementById('exc-screen-title');
-    if (titleEl) titleEl.textContent = `${appData.center.name || 'الصعود للقمة'} — لوحة فرسان التميز (الأوائل 20)`;
+    if (titleEl) titleEl.textContent = `${appData.center.name || 'الصعود للقمة'} — لوحة ${T.knights} (الأوائل 20)`;
     const schEl = document.getElementById('exc-screen-school');
     if (schEl) schEl.textContent = appData.center.organization || 'المدرسة';
     const hijriEl = document.getElementById('exc-screen-hijri');
     if (hijriEl) hijriEl.textContent = formatHijriDate(todayStr(), true);
 
     const gSel = document.getElementById('exc-screen-grade-filter');
+    const sortedCircles = (appData.circles || []).slice().sort((a, b) => compareGradeAndClass(a.grade, a.className, b.grade, b.className));
     if (gSel) {
       const prev = gSel.value || 'all';
-      let opts = '<option value="all">جميع طلاب المدرسة</option>';
+      let opts = `<option value="all">جميع ${T.students} المدرسة</option>`;
       getUniqueGrades().forEach((g) => { opts += `<option value="grade:${escapeHtml(g)}">صف: ${escapeHtml(g)}</option>`; });
-      (appData.circles || []).forEach((c) => { opts += `<option value="cls:${escapeHtml(c.id)}">${escapeHtml(c.grade)} - فصل ${escapeHtml(c.className)}</option>`; });
+      sortedCircles.forEach((c) => { opts += `<option value="cls:${escapeHtml(c.id)}">${escapeHtml(c.grade)} - فصل ${escapeHtml(c.className)}</option>`; });
       gSel.innerHTML = opts;
       if (Array.from(gSel.options).some((o) => o.value === prev)) gSel.value = prev;
     }
@@ -1127,7 +1331,7 @@
     // ترتيب المنصة: الثاني (يمين) - الأول (منتصف مرتفع) - الثالث (يسار)
     const podiumOrder = [
       top3[1] ? { item: top3[1], rank: 2, crown: '🥈', label: 'المركز الثاني', tagBg: '#cbd5e1', tagCol: '#0f172a' } : null,
-      top3[0] ? { item: top3[0], rank: 1, crown: '👑', label: 'فارس القمة — المركز الأول', tagBg: '#fbbf24', tagCol: '#0f172a' } : null,
+      top3[0] ? { item: top3[0], rank: 1, crown: '👑', label: `${T.champion} — المركز الأول`, tagBg: '#fbbf24', tagCol: '#0f172a' } : null,
       top3[2] ? { item: top3[2], rank: 3, crown: '🥉', label: 'المركز الثالث', tagBg: '#d97706', tagCol: '#fff' } : null
     ];
 
@@ -1255,9 +1459,10 @@
     else if (sortBy === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
     else list.sort((a, b) => compareGradeAndClass(a.grade, a.className, b.grade, b.className) || a.name.localeCompare(b.name, 'ar'));
 
-    document.getElementById('std-count-badge').textContent = `${list.length} طالب`;
+    const T = getGenderTerms();
+    document.getElementById('std-count-badge').textContent = `${list.length} ${T.student}`;
 
-    // عدّ الإخوة لنفس رقم الجوال
+    // عدّ الإخوة/الأخوات لنفس رقم الجوال
     const sibCount = new Map();
     (appData.students || []).forEach((s) => {
       const pk = normalizePhoneKey(s.guardianPhone);
@@ -1266,7 +1471,7 @@
 
     const tbody = document.getElementById('students-tbody');
     tbody.innerHTML = list.length === 0
-      ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1.5rem;">لا يوجد طلاب مطابقون. يمكنك استيراد ملف إكسل من نظام نور أو إضافة طالب يدوياً.</td></tr>'
+      ? `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1.5rem;">لا يوجد ${T.students} مطابقون. يمكنك استيراد ملف إكسل من نظام نور أو إضافة ${T.student} يدوياً.</td></tr>`
       : list.map((s, idx) => {
           const st = getStudentPointStats(s.id);
           const pk = normalizePhoneKey(s.guardianPhone);
@@ -1275,21 +1480,21 @@
           return `
             <tr>
               <td>${idx + 1}</td>
-              <td><strong style="cursor:pointer;color:var(--primary-dark);text-decoration:underline;" onclick="openStudentFullReport('${s.id}')" title="انقر لعرض التقرير الكامل لنقاط الطالب ومن قام بتقييمه">${escapeHtml(s.name)}</strong></td>
+              <td><strong style="cursor:pointer;color:var(--primary-dark);text-decoration:underline;" onclick="openStudentFullReport('${s.id}')" title="انقر لعرض التقرير الكامل لنقاط ${T.theStudent}">${escapeHtml(s.name)}</strong></td>
               <td dir="ltr" style="font-family:monospace;">${escapeHtml(s.nationalId || '---')}</td>
               <td>${escapeHtml(s.grade || '---')}</td>
               <td><span class="badge badge-info">فصل ${escapeHtml(s.className || '1')}</span></td>
               <td>
                 <div dir="ltr" style="font-family:monospace;font-weight:700;">${escapeHtml(s.guardianPhone || '---')}</div>
-                ${acc ? `<span class="badge badge-purple" style="margin-top:2px;font-size:0.7rem;">رمز ولي الأمر: ${escapeHtml(acc.pin)}${sibs > 1 ? ` (${sibs} أبناء)` : ''}</span>` : ''}
+                ${acc ? `<span class="badge badge-purple" style="margin-top:2px;font-size:0.7rem;">رمز ولي الأمر: ${escapeHtml(acc.pin)}${sibs > 1 ? ` (${sibs} ${T.sons})` : ''}</span>` : ''}
               </td>
               <td><span class="badge badge-gold" style="font-size:0.86rem;cursor:pointer;" onclick="openStudentFullReport('${s.id}')" title="عرض تفاصيل النقاط">${st.net} نقطة</span></td>
               <td style="text-align:center;">
                 <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;">
-                  <button type="button" class="btn btn-sm btn-primary" onclick="openStudentFullReport('${s.id}')" title="التقرير الكامل لنقاط الطالب وتعديلها"><i class="fas fa-file-invoice"></i> تقرير</button>
+                  <button type="button" class="btn btn-sm btn-primary" onclick="openStudentFullReport('${s.id}')" title="التقرير الكامل لنقاط ${T.theStudent} وتعديلها"><i class="fas fa-file-invoice"></i> تقرير</button>
                   ${pk ? `<button type="button" class="btn btn-sm btn-success" style="background:#6d28d9;" onclick="sendGuardianLoginWhatsApp('${pk}')" title="إرسال تطبيق ولي الأمر عبر واتساب"><i class="fab fa-whatsapp"></i> ولي الأمر</button>
                   <button type="button" class="btn btn-sm btn-outline" onclick="openGuardianQrModal('${pk}')" title="باركود ولي الأمر"><i class="fas fa-qrcode"></i></button>` : ''}
-                  <button type="button" class="btn btn-sm btn-outline" onclick="openStudentModal('${s.id}')" title="تعديل بيانات الطالب"><i class="fas fa-edit"></i></button>
+                  <button type="button" class="btn btn-sm btn-outline" onclick="openStudentModal('${s.id}')" title="تعديل بيانات ${T.theStudent}"><i class="fas fa-edit"></i></button>
                   <button type="button" class="btn btn-sm btn-danger" onclick="deleteStudent('${s.id}')" title="حذف"><i class="fas fa-trash"></i></button>
                 </div>
               </td>
@@ -1298,8 +1503,9 @@
   };
 
   window.openStudentModal = function (id) {
+    const T = getGenderTerms();
     const s = id ? appData.students.find((x) => x.id === id) : null;
-    document.getElementById('modal-student-title').textContent = s ? 'تعديل بيانات الطالب' : 'إضافة طالب جديد';
+    document.getElementById('modal-student-title').textContent = s ? `تعديل بيانات ${T.theStudent}` : `إضافة ${T.student} ${T.isGirls ? 'جديدة' : 'جديد'}`;
     document.getElementById('std-id').value = s ? s.id : '';
     document.getElementById('std-name').value = s ? s.name : '';
     document.getElementById('std-nid').value = s ? (s.nationalId || '') : '';
@@ -1608,10 +1814,11 @@
       return true;
     });
 
-    document.getElementById('tch-count-badge').textContent = `${list.length} موظف`;
+    const T = getGenderTerms();
+    document.getElementById('tch-count-badge').textContent = `${list.length} ${T.staff}`;
     const tbody = document.getElementById('teachers-tbody');
     tbody.innerHTML = list.length === 0
-      ? '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:1.4rem;">لا يوجد معلمون أو منسوبون مضافون بعد.</td></tr>'
+      ? `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:1.4rem;">لا يوجد ${T.teachers} أو ${T.theStaffPlural} مضافون بعد.</td></tr>`
       : list.map((t, idx) => {
           const jt = getJobTitleMeta(t.jobTitle);
           const cIds = Array.isArray(t.classIds) ? t.classIds : (Array.isArray(t.circleIds) ? t.circleIds : []);
@@ -1646,8 +1853,9 @@
   };
 
   window.openTeacherModal = function (id) {
+    const T = getGenderTerms();
     const t = id ? appData.teachers.find((x) => x.id === id) : null;
-    document.getElementById('modal-teacher-title').textContent = t ? 'تعديل بيانات الموظف وإسناد الفصول' : 'إضافة معلم / موظف جديد';
+    document.getElementById('modal-teacher-title').textContent = t ? `تعديل بيانات ${T.theStaff} وإسناد الفصول` : `إضافة ${T.teacher} / ${T.staff}`;
     document.getElementById('tch-id').value = t ? t.id : '';
     document.getElementById('tch-name').value = t ? t.name : '';
     document.getElementById('tch-job-title').value = t ? (t.jobTitle || 'teacher') : 'teacher';
@@ -1893,9 +2101,10 @@
     gSel.innerHTML = '<option value="all">جميع الصفوف</option>' + getUniqueGrades().map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
     if (Array.from(gSel.options).some((o) => o.value === prevG)) gSel.value = prevG;
 
+    const T = getGenderTerms();
     const sSel = document.getElementById('pts-student-filter');
     const prevS = sSel.value || 'all';
-    sSel.innerHTML = '<option value="all">جميع الطلاب</option>' + (appData.students || []).map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
+    sSel.innerHTML = `<option value="all">جميع ${T.theStudents}</option>` + (appData.students || []).map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
     if (Array.from(sSel.options).some((o) => o.value === prevS)) sSel.value = prevS;
 
     const q = (document.getElementById('pts-search-input').value || '').trim().toLowerCase();
@@ -1919,14 +2128,14 @@
           <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.85rem;padding:0.9rem 1rem;">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.65rem;">
               <div>
-                <strong style="font-size:1rem;color:#1e3a8a;">سجل نقاط الطالب: ${escapeHtml(stObj.name)} (${escapeHtml(getStudentClassLabel(stObj))})</strong>
+                <strong style="font-size:1rem;color:#1e3a8a;">سجل نقاط ${T.theStudent}: ${escapeHtml(stObj.name)} (${escapeHtml(getStudentClassLabel(stObj))})</strong>
                 <div style="margin-top:4px;display:flex;gap:0.45rem;flex-wrap:wrap;">
                   <span class="badge badge-success">إيجابي: +${totals.positive}</span>
                   <span class="badge badge-danger">سلبي: ${totals.negative}</span>
                   <span class="badge badge-gold">الصافي: ${totals.net} نقطة</span>
                 </div>
               </div>
-              <button type="button" class="btn btn-sm btn-outline" onclick="clearPointsHistoryFilter()">العودة لجميع الطلاب</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="clearPointsHistoryFilter()">العودة لجميع ${T.theStudents}</button>
             </div>
             <div class="table-responsive">
               <table>
@@ -1977,7 +2186,7 @@
 
     const tbody = document.getElementById('pts-students-tbody');
     tbody.innerHTML = students.length === 0
-      ? '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:1.4rem;">لا يوجد طلاب.</td></tr>'
+      ? `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:1.4rem;">لا يوجد ${T.students}.</td></tr>`
       : students.map((item, idx) => {
           const s = item.student;
           const rankIcon = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
@@ -1985,7 +2194,7 @@
             <tr>
               <td><input type="checkbox" class="pts-cb" value="${escapeHtml(s.id)}" data-rank="${idx + 1}"></td>
               <td><strong>${rankIcon}</strong></td>
-              <td><strong style="cursor:pointer;color:var(--primary-dark);text-decoration:underline;" onclick="openStudentFullReport('${s.id}')" title="عرض التقرير الكامل لنقاط الطالب وتعديلها">${escapeHtml(s.name)}</strong></td>
+              <td><strong style="cursor:pointer;color:var(--primary-dark);text-decoration:underline;" onclick="openStudentFullReport('${s.id}')" title="عرض التقرير الكامل لنقاط ${T.theStudent} وتعديلها">${escapeHtml(s.name)}</strong></td>
               <td>${escapeHtml(getStudentClassLabel(s))}</td>
               <td><span class="badge badge-success">+${item.stats.positive}</span></td>
               <td><span class="badge badge-danger">${item.stats.negative}</span></td>
@@ -1998,7 +2207,7 @@
               </td>
               <td style="text-align:center;">
                 <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;">
-                  <button type="button" class="btn btn-sm btn-primary" onclick="openStudentFullReport('${s.id}')" title="التقرير الكامل للطالب (الإيجابية والسلبية والمُقيِّم) وتعديل الأيام"><i class="fas fa-file-invoice"></i> تقرير</button>
+                  <button type="button" class="btn btn-sm btn-primary" onclick="openStudentFullReport('${s.id}')" title="التقرير الكامل ${T.forStudent} (الإيجابية والسلبية والمُقيِّم) وتعديل الأيام"><i class="fas fa-file-invoice"></i> تقرير</button>
                   <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCongratsWhatsApp('${s.id}', ${idx + 1})" title="إرسال رسالة تهنئة لولي الأمر عبر واتساب"><i class="fab fa-whatsapp"></i> تهنئة</button>
                 </div>
               </td>
@@ -2154,10 +2363,11 @@
   // 9.5. نافذة التقرير الكامل للطالب (النقاط الإيجابية والسلبية والمُقيِّم وتعديل الأيام)
   // =========================================================================
   function formatEvaluatorWithRole(log) {
-    const name = (log && log.recordedBy) || 'المشرف العام';
+    const T = getGenderTerms();
+    const name = (log && log.recordedBy) || T.supervisor;
     const roleCode = (log && log.recordedByRole) || '';
-    const roleLabel = JOB_TITLES[roleCode] ? JOB_TITLES[roleCode].label : '';
-    if (!roleLabel || name.includes(roleLabel) || name === 'المشرف العام') return name;
+    const roleLabel = JOB_TITLES[roleCode] ? getJobTitleMeta(roleCode).label : '';
+    if (!roleLabel || name.includes(roleLabel) || name === 'المشرف العام' || name === 'المشرفة العامة') return name;
     return `${name} (${roleLabel})`;
   }
 
@@ -2169,13 +2379,14 @@
   }
 
   window.openStudentFullReport = function (studentId) {
+    const T = getGenderTerms();
     const st = (appData.students || []).find((s) => s.id === studentId);
     if (!st) return;
     document.getElementById('sr-student-id').value = st.id;
     document.getElementById('sr-from-date').value = '';
     document.getElementById('sr-to-date').value = '';
     document.getElementById('sr-type-filter').value = 'all';
-    document.getElementById('sr-modal-title').innerHTML = `<i class="fas fa-file-invoice" style="color:#fbbf24;"></i> التقرير الكامل للطالب: ${escapeHtml(st.name)}`;
+    document.getElementById('sr-modal-title').innerHTML = `<i class="fas fa-file-invoice" style="color:#fbbf24;"></i> التقرير الكامل ${T.forStudent}: ${escapeHtml(st.name)}`;
     renderStudentFullReportBody();
     openModal('modal-student-report');
   };
@@ -2283,9 +2494,10 @@
           return `<tr><td>${i + 1}</td><td>${escapeHtml(formatHijriDate(p.date, true))}</td><td>${escapeHtml(p.date || '')}</td><td>${val >= 0 ? 'إيجابي (+)' : 'سلبي (-)'}</td><td>${escapeHtml(p.criteriaName || p.note || '')}</td><td><strong>${val >= 0 ? '+' + val : val}</strong></td><td>${escapeHtml(formatEvaluatorWithRole(p))}</td></tr>`;
         }).join('');
 
+    const T = getGenderTerms();
     const html = `
       <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;padding:12px 15px;margin-bottom:12px;line-height:1.9;font-size:14px;">
-        <strong>الطالب:</strong> ${escapeHtml(st.name)} &nbsp;|&nbsp;
+        <strong>${T.theStudent}:</strong> ${escapeHtml(st.name)} &nbsp;|&nbsp;
         <strong>الصف والفصل:</strong> ${escapeHtml(getStudentClassLabel(st))} &nbsp;|&nbsp;
         <strong>الهوية الوطنية:</strong> ${escapeHtml(st.nationalId || '---')} &nbsp;|&nbsp;
         <strong>جوال ولي الأمر:</strong> ${escapeHtml(st.guardianPhone || '---')}<br>
@@ -2298,7 +2510,7 @@
         <thead><tr><th>#</th><th>التاريخ الهجري</th><th>الميلادي</th><th>النوع</th><th>القاعدة / السبب</th><th>النقاط</th><th>المُقيِّم</th></tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>`;
-    showPrintPreview(`التقرير الكامل للطالب — ${st.name}`, html, `تقرير_الطالب_${st.name}`, true);
+    showPrintPreview(`التقرير الكامل ${T.forStudent} — ${st.name}`, html, `تقرير_${T.theStudent}_${st.name}`, true);
   };
 
   window.deletePointLog = async function (logId) {
@@ -2330,9 +2542,10 @@
   };
 
   window.selectTopPointsStudents = function (n) {
+    const T = getGenderTerms();
     const cbs = Array.from(document.querySelectorAll('.pts-cb'));
     cbs.forEach((cb, i) => { cb.checked = i < n; });
-    showToast(`تم تحديد الأوائل (${Math.min(n, cbs.length)} طالب)`, 'info');
+    showToast(`تم تحديد الأوائل (${Math.min(n, cbs.length)} ${T.student})`, 'info');
   };
 
   // =========================================================================
@@ -2345,6 +2558,7 @@
   };
 
   window.renderExcellenceRulesTab = function () {
+    const T = getGenderTerms();
     const rules = appData.pointCriteria || [];
     document.getElementById('exc-rules-count-badge').textContent = `${rules.length} قاعدة تميز`;
     const tbody = document.getElementById('excellence-rules-tbody');
@@ -2354,8 +2568,8 @@
           const isNeg = r.type === 'negative' || Number(r.points) < 0;
           const val = Number(r.points) || 0;
           const visBadge = r.visibility === 'leadership'
-            ? '<span class="badge badge-purple"><i class="fas fa-user-shield"></i> وكيل، موجه، رائد نشاط، مدير</span>'
-            : '<span class="badge badge-info"><i class="fas fa-users"></i> الجميع (معلم، وكيل، موجه، رائد نشاط، مدير)</span>';
+            ? `<span class="badge badge-purple"><i class="fas fa-user-shield"></i> ${T.leadershipRolesList}</span>`
+            : `<span class="badge badge-info"><i class="fas fa-users"></i> الجميع (${T.allRolesList})</span>`;
           return `
             <tr>
               <td>${i + 1}</td>
@@ -2449,6 +2663,7 @@
     if (appData.center.cloudAnonKey) params.set('k', appData.center.cloudAnonKey);
     if (appData.center.name) params.set('pn', appData.center.name);
     if (appData.center.organization) params.set('on', appData.center.organization);
+    params.set('g', appData.center.gender === 'girls' ? 'girls' : 'boys');
     if (extraParams) {
       Object.keys(extraParams).forEach((k) => { if (extraParams[k]) params.set(k, extraParams[k]); });
     }
@@ -2456,17 +2671,27 @@
   }
 
   function buildTeacherPortalMessage(t) {
+    const T = getGenderTerms();
     const jt = getJobTitleMeta(t.jobTitle);
     const url = buildMobilePortalUrl({ role: 'staff', p: t.pin });
-    return `السلام عليكم ورحمة الله وبركاته\nأهلاً بك أ. ${t.name} (${jt.label})\nفي برنامج *${appData.center.name}* — ${appData.center.organization}\n\n🔗 رابط تطبيق تقييم الطلاب:\n${url}\n\n🏫 رمز المدرسة: ${appData.center.centerCode}\n🔐 الرقم السري الخاص بك: ${t.pin}\n\n📱 لتثبيته كتطبيق على الشاشة الرئيسية:\n• الآيفون (Safari): اضغط زر المشاركة (⬆️) ← إضافة إلى الشاشة الرئيسية.\n• الجالاكسي والأندرويد (Chrome): اضغط القائمة (⋮) ← إضافة إلى الشاشة الرئيسية.`;
+    const greet = T.isGirls ? `أهلاً بكِ أ. ${t.name}` : `أهلاً بك أ. ${t.name}`;
+    const pinLbl = T.isGirls ? 'الرقم السري الخاص بكِ' : 'الرقم السري الخاص بك';
+    return `السلام عليكم ورحمة الله وبركاته\n${greet} (${jt.label})\nفي برنامج *${appData.center.name}* — ${appData.center.organization}\n\n🔗 رابط تطبيق تقييم ${T.theStudents}:\n${url}\n\n🏫 رمز المدرسة: ${appData.center.centerCode}\n🔐 ${pinLbl}: ${t.pin}\n\n📱 لتثبيته كتطبيق على الشاشة الرئيسية:\n• الآيفون (Safari): اضغط زر المشاركة (⬆️) ← إضافة إلى الشاشة الرئيسية.\n• الجالاكسي والأندرويد (Chrome): اضغط القائمة (⋮) ← إضافة إلى الشاشة الرئيسية.`;
   }
 
   function buildGuardianPortalMessage(phoneKey) {
+    const T = getGenderTerms();
     const acc = appData.guardianAccounts[phoneKey];
     const sons = appData.students.filter((s) => normalizePhoneKey(s.guardianPhone) === phoneKey);
     const sonsNames = sons.map((s) => `• ${s.name} (${s.grade} - فصل ${s.className})`).join('\n');
     const url = buildMobilePortalUrl({ role: 'parent', p: acc ? acc.pin : '' });
-    return `السلام عليكم ورحمة الله وبركاته\nولي أمر الطالب الفاضل، يسعدنا في *${appData.center.organization}* إتاحة تطبيق *${appData.center.name}* لمتابعة المجموع الكلي لنقاط تميز أبنائكم مباشرة (للاطلاع فقط):\n\n${sonsNames}\n\n🔗 رابط بوابة ولي الأمر:\n${url}\n\n🏫 رمز المدرسة: ${appData.center.centerCode}\n🔐 الرقم السري الخاص بك: ${acc ? acc.pin : ''}\n\n📱 لتثبيته كتطبيق على جوالك:\n• الآيفون (Safari): اضغط زر المشاركة (⬆️) ← إضافة إلى الشاشة الرئيسية.\n• الأندرويد (Chrome): اضغط (⋮) ← إضافة إلى الشاشة الرئيسية.`;
+    const guardianAddress = T.isGirls
+      ? (sons.length > 1 ? 'ولي أمر الطالبات الفاضل' : 'ولي أمر الطالبة الفاضل')
+      : (sons.length > 1 ? 'ولي أمر الطلاب الفاضل' : 'ولي أمر الطالب الفاضل');
+    const childrenPhrase = T.isGirls
+      ? (sons.length > 1 ? 'بناتكم' : 'ابنتكم')
+      : (sons.length > 1 ? 'أبنائكم' : 'ابنكم');
+    return `السلام عليكم ورحمة الله وبركاته\n${guardianAddress}، يسعدنا في *${appData.center.organization}* إتاحة تطبيق *${appData.center.name}* لمتابعة المجموع الكلي لنقاط تميز ${childrenPhrase} مباشرة (للاطلاع فقط):\n\n${sonsNames}\n\n🔗 رابط بوابة ولي الأمر:\n${url}\n\n🏫 رمز المدرسة: ${appData.center.centerCode}\n🔐 الرقم السري الخاص بك: ${acc ? acc.pin : ''}\n\n📱 لتثبيته كتطبيق على جوالك:\n• الآيفون (Safari): اضغط زر المشاركة (⬆️) ← إضافة إلى الشاشة الرئيسية.\n• الأندرويد (Chrome): اضغط (⋮) ← إضافة إلى الشاشة الرئيسية.`;
   }
 
   async function sendWhatsAppSafe(phone, message, attachment) {
@@ -2543,12 +2768,13 @@
   };
 
   window.sendAllTeachersLoginWhatsApp = function () {
+    const T = getGenderTerms();
     const valid = (appData.teachers || []).filter((t) => t.phone && t.phone.length >= 9);
-    if (valid.length === 0) return showToast('لا يوجد معلمون بأرقام جوالات صالحة', 'warning');
+    if (valid.length === 0) return showToast(`لا يوجد ${T.teachers} بأرقام جوالات صالحة`, 'warning');
     openWhatsAppPreviewModal({
       type: 'bulk_text',
-      title: 'إرسال التطبيق لجميع المعلمين والمنسوبين',
-      recipientsSummary: `سيتم إرسال رابط التطبيق والرقم السري إلى <strong>${valid.length} موظف/معلم</strong>.`,
+      title: `إرسال التطبيق لجميع ${T.theTeachersGen} و${T.theStaffPluralGen}`,
+      recipientsSummary: `سيتم إرسال رابط التطبيق والرقم السري إلى <strong>${valid.length} ${T.staff}/${T.teacher}</strong>.`,
       sampleMessage: buildTeacherPortalMessage(valid[0]),
       items: valid.map((t) => ({ label: `${t.name} (${getJobTitleMeta(t.jobTitle).label})`, phone: t.phone, message: buildTeacherPortalMessage(t) }))
     });
@@ -2601,12 +2827,13 @@
   };
 
   window.openGuardianQrModal = async function (phoneKey) {
+    const T = getGenderTerms();
     const acc = appData.guardianAccounts[phoneKey];
     if (!acc) return;
     const url = buildMobilePortalUrl({ role: 'parent', p: acc.pin });
     const qrRes = window.electronAPI && window.electronAPI.generateQR ? await window.electronAPI.generateQR(url) : null;
     const sons = appData.students.filter((s) => normalizePhoneKey(s.guardianPhone) === phoneKey);
-    document.getElementById('access-qr-title').textContent = `باركود بوابة ولي الأمر (${sons.length} ${sons.length > 1 ? 'أبناء' : 'ابن'})`;
+    document.getElementById('access-qr-title').textContent = `باركود بوابة ولي الأمر (${sons.length} ${sons.length > 1 ? T.sons : T.son})`;
     document.getElementById('access-qr-body').innerHTML = `
       ${qrRes && qrRes.success ? `<img src="${qrRes.dataUrl}" style="width:210px;height:210px;border:2px solid #c4b5fd;border-radius:12px;padding:6px;margin-bottom:0.75rem;">` : ''}
       <div style="background:#f5f3ff;border:1px solid #c4b5fd;border-radius:0.8rem;padding:0.75rem;margin-bottom:0.75rem;">
@@ -2617,20 +2844,25 @@
     openModal('modal-access-qr');
   };
 
-  // رسالة تهنئة تربوية وتشجيعية راقية لولي الأمر بدون شهادات (لأول 30 طالب متميز)
+  // رسالة تهنئة تربوية وتشجيعية راقية لولي الأمر بدون شهادات (لأول 30 طالب/طالبة)
   function buildCongratsWhatsAppMessage(student, rank, totalPoints) {
+    const T = getGenderTerms();
     const school = appData.center.organization || 'إدارة المدرسة';
     const prog = appData.center.name || 'الصعود للقمة';
     const clsLabel = getStudentClassLabel(student);
     const sup = appData.center.generalSupervisor || 'إدارة المدرسة';
+    if (T.isGirls) {
+      return `السلام عليكم ورحمة الله وبركاته 🌿\nولي أمر الطالبة الفاضل،\n\nتتقدم *${school}* بأسمى آيات التهنئة والتقدير لكم ولأسرتكم الكريمة، بمناسبة تميّز وتفوّق ابنتكم النجيبة:\n🌟 *${student.name}* (${clsLabel})\n\nوحصولها على *المركز (${rank})* ضمن نخبة الأوائل في برنامج *${prog}* برصيد مشرّف بلغ *(${totalPoints} نقطة)*، وذلك نظير انضباطها الراقي، وخلقها الرفيع، وتفاعلها الإيجابي الذي يبعث على الفخر والاعتزاز.\n\nإن هذا التميز هو ثمرة مباركة لغرسكم الطيب ومتابعتكم الواعية، ونسأل الله العلي القدير أن يبارك فيها، ويزيدها رفعةً وتوفيقاً، وأن يقرّ أعينكم بصلاحها ونجاحها دائماً في طريق القمة.\n\nمع خالص التقدير والامتنان 💐\n*${school}*\n_${sup}_`;
+    }
     return `السلام عليكم ورحمة الله وبركاته 🌿\nولي أمر الطالب الفاضل،\n\nتتقدم *${school}* بأسمى آيات التهنئة والتقدير لكم ولأسرتكم الكريمة، بمناسبة تميّز وتفوّق ابنكم النجيب:\n🌟 *${student.name}* (${clsLabel})\n\nوحصوله على *المركز (${rank})* ضمن نخبة الأوائل في برنامج *${prog}* برصيد مشرّف بلغ *(${totalPoints} نقطة)*، وذلك نظير انضباطه الراقي، وخلقه الرفيع، وتفاعله الإيجابي الذي يبعث على الفخر والاعتزاز.\n\nإن هذا التميز هو ثمرة مباركة لغرسكم الطيب ومتابعتكم الواعية، ونسأل الله العلي القدير أن يبارك فيه، ويزيده رفعةً وتوفيقاً، وأن يقرّ أعينكم بصلاحه ونجاحه دائماً في طريق القمة.\n\nمع خالص التقدير والامتنان 💐\n*${school}*\n_${sup}_`;
   }
 
   window.sendSingleCongratsWhatsApp = function (studentId, rank) {
+    const T = getGenderTerms();
     const st = appData.students.find((s) => s.id === studentId);
     if (!st) return;
     if (!st.guardianPhone || normalizeSaudiPhone(st.guardianPhone).length < 9) {
-      return showToast('لا يوجد رقم جوال صالح لولي أمر هذا الطالب', 'warning');
+      return showToast(`لا يوجد رقم جوال صالح لولي أمر ${T.isGirls ? 'هذه الطالبة' : 'هذا الطالب'}`, 'warning');
     }
     const stats = getStudentPointStats(st.id);
     const msg = buildCongratsWhatsAppMessage(st, rank || 1, stats.net);
@@ -2638,12 +2870,13 @@
       type: 'single_text',
       title: `رسالة تهنئة تربوية لولي أمر: ${st.name}`,
       phone: st.guardianPhone,
-      recipientsSummary: `الطالب المتميز: <strong>${escapeHtml(st.name)}</strong> (المركز ${rank || 1} — ${stats.net} نقطة) • جوال ولي الأمر: <span dir="ltr">${escapeHtml(st.guardianPhone)}</span>`,
+      recipientsSummary: `${T.theStudent} ${T.isGirls ? 'المتميزة' : 'المتميز'}: <strong>${escapeHtml(st.name)}</strong> (المركز ${rank || 1} — ${stats.net} نقطة) • جوال ولي الأمر: <span dir="ltr">${escapeHtml(st.guardianPhone)}</span>`,
       sampleMessage: msg
     });
   };
 
   window.sendTop30CongratsWhatsApp = function () {
+    const T = getGenderTerms();
     const ranked = (appData.students || [])
       .map((s) => ({ student: s, stats: getStudentPointStats(s.id) }))
       .sort((a, b) => b.stats.net - a.stats.net || a.student.name.localeCompare(b.student.name, 'ar'))
@@ -2654,7 +2887,7 @@
       .filter((x) => x.student.guardianPhone && normalizeSaudiPhone(x.student.guardianPhone).length >= 9);
 
     if (valid.length === 0) {
-      return showToast('لا يوجد طلاب ضمن أول 30 طالب لديهم أرقام جوالات صالحة لأولياء الأمور', 'warning');
+      return showToast(`لا يوجد ${T.students} ضمن أول 30 ${T.student} لديهم أرقام جوالات صالحة لأولياء الأمور`, 'warning');
     }
 
     const items = valid.map((x) => ({
@@ -2665,16 +2898,17 @@
 
     openWhatsAppPreviewModal({
       type: 'bulk_text',
-      title: `إرسال رسالة تهنئة تربوية لأولياء أمور أول ${items.length} طالباً متميزاً`,
-      recipientsSummary: `سيتم إرسال رسالة تهنئة تربوية تشجيعية (نصية بدون شهادات) عبر الواتساب لأولياء أمور <strong>أول ${items.length} طالباً</strong> (بحد أقصى 30 طالباً).`,
+      title: `إرسال رسالة تهنئة تربوية لأولياء أمور أول ${items.length} ${T.studentAcc}`,
+      recipientsSummary: `سيتم إرسال رسالة تهنئة تربوية تشجيعية (نصية بدون شهادات) عبر الواتساب لأولياء أمور <strong>أول ${items.length} ${T.studentAcc}</strong> (بحد أقصى 30 ${T.studentAcc}).`,
       sampleMessage: items[0].message,
       items
     });
   };
 
   window.sendSelectedCongratsWhatsApp = function () {
+    const T = getGenderTerms();
     const checked = Array.from(document.querySelectorAll('.pts-cb:checked')).slice(0, 30);
-    if (checked.length === 0) return showToast('حدد طالباً واحداً على الأقل أولاً (أو اضغط إرسال تهنئة لأول 30 طالب)', 'warning');
+    if (checked.length === 0) return showToast(`حدد ${T.studentAcc} على الأقل أولاً (أو اضغط إرسال تهنئة لأول 30 ${T.student})`, 'warning');
 
     const items = checked.map((cb, idx) => {
       const st = appData.students.find((s) => s.id === cb.value);
@@ -2688,13 +2922,13 @@
       };
     }).filter(Boolean);
 
-    if (items.length === 0) return showToast('لا توجد أرقام جوالات صالحة للطلاب المحددين', 'warning');
+    if (items.length === 0) return showToast(`لا توجد أرقام جوالات صالحة لـ ${T.theStudents} المحددين`, 'warning');
 
     openWhatsAppPreviewModal({
       type: items.length === 1 ? 'single_text' : 'bulk_text',
       phone: items.length === 1 ? items[0].phone : undefined,
-      title: `إرسال رسالة تهنئة تربوية لولي الأمر (${items.length} طالب)`,
-      recipientsSummary: `سيتم إرسال رسالة تهنئة تربوية تشجيعية (بدون شهادات) إلى <strong>${items.length} ولي أمر</strong> (بحد أقصى 30 طالباً).`,
+      title: `إرسال رسالة تهنئة تربوية لولي الأمر (${items.length} ${T.student})`,
+      recipientsSummary: `سيتم إرسال رسالة تهنئة تربوية تشجيعية (بدون شهادات) إلى <strong>${items.length} ولي أمر</strong> (بحد أقصى 30 ${T.studentAcc}).`,
       sampleMessage: items[0].message,
       items
     });
@@ -2766,12 +3000,13 @@
   };
 
   window.openTabPrintPreview = function (tabKey) {
+    const T = getGenderTerms();
     if (tabKey === 'students') {
       const rows = (appData.students || []).map((s, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(s.name)}</td><td>${escapeHtml(s.nationalId || '---')}</td><td>${escapeHtml(s.grade || '')}</td><td>${escapeHtml(s.className || '')}</td><td>${escapeHtml(s.guardianPhone || '')}</td><td>${getStudentPointStats(s.id).net}</td></tr>`).join('');
-      showPrintPreview('كشف بيانات الطلاب والنقاط', `<table><thead><tr><th>#</th><th>اسم الطالب</th><th>الهوية</th><th>الصف</th><th>الفصل</th><th>جوال ولي الأمر</th><th>النقاط</th></tr></thead><tbody>${rows}</tbody></table>`, 'كشف_الطلاب');
+      showPrintPreview(`كشف بيانات ${T.theStudents} والنقاط`, `<table><thead><tr><th>#</th><th>اسم ${T.theStudent}</th><th>الهوية</th><th>الصف</th><th>الفصل</th><th>جوال ولي الأمر</th><th>النقاط</th></tr></thead><tbody>${rows}</tbody></table>`, `كشف_${T.theStudents}`);
     } else if (tabKey === 'teachers') {
       const rows = (appData.teachers || []).map((t, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(t.name)}</td><td>${getJobTitleMeta(t.jobTitle).label}</td><td>${escapeHtml(t.phone || '')}</td><td>${escapeHtml(t.pin || '')}</td></tr>`).join('');
-      showPrintPreview('كشف المعلمين ومنسوبي المدرسة', `<table><thead><tr><th>#</th><th>الاسم</th><th>الصفة الوظيفية</th><th>الجوال</th><th>رمز الدخول</th></tr></thead><tbody>${rows}</tbody></table>`, 'كشف_المعلمين');
+      showPrintPreview(`كشف ${T.theTeachersGen} و${T.theStaffPluralGen}`, `<table><thead><tr><th>#</th><th>الاسم</th><th>الصفة الوظيفية</th><th>الجوال</th><th>رمز الدخول</th></tr></thead><tbody>${rows}</tbody></table>`, `كشف_${T.theTeachersGen}`);
     } else {
       window.exportReport('ranking', 'preview');
     }
@@ -3062,15 +3297,32 @@
     copyTextQuick(txt, 'تم نسخ بيانات ربط الجهاز الإضافي ✓');
   };
 
+  window.updateSectionGenderLive = function (val) {
+    const nextGender = val === 'girls' ? 'girls' : 'boys';
+    appData.center.gender = nextGender;
+    if (nextGender === 'girls' && appData.center.generalSupervisor === 'المشرف العام') {
+      appData.center.generalSupervisor = 'المشرفة العامة';
+      const supInp = document.getElementById('set-general-supervisor');
+      if (supInp) supInp.value = appData.center.generalSupervisor;
+    } else if (nextGender === 'boys' && appData.center.generalSupervisor === 'المشرفة العامة') {
+      appData.center.generalSupervisor = 'المشرف العام';
+      const supInp = document.getElementById('set-general-supervisor');
+      if (supInp) supInp.value = appData.center.generalSupervisor;
+    }
+    saveData();
+    refreshAllUI();
+    showToast(nextGender === 'girls' ? 'تم التحويل إلى قسم البنات (صيغة المؤنث) بنجاح ✓' : 'تم التحويل إلى قسم البنين بنجاح ✓', 'success');
+  };
+
   window.saveCenterSettings = function () {
     appData.center.name = (document.getElementById('set-center-name').value || '').trim() || 'الصعود للقمة';
     appData.center.organization = (document.getElementById('set-org-name').value || '').trim();
-    appData.center.generalSupervisor = (document.getElementById('set-general-supervisor').value || '').trim() || 'المشرف العام';
     appData.center.gender = document.getElementById('set-gender').value || 'boys';
+    appData.center.generalSupervisor = (document.getElementById('set-general-supervisor').value || '').trim() || (appData.center.gender === 'girls' ? 'المشرفة العامة' : 'المشرف العام');
     appData.center.stage = document.getElementById('set-stage').value || 'elementary';
     saveData();
-    applyThemeAndHeader();
-    showToast('تم حفظ بيانات المدرسة والهوية بنجاح ✓', 'success');
+    refreshAllUI();
+    showToast('تم حفظ بيانات المدرسة والقسم بنجاح ✓', 'success');
   };
 
   window.updateHijriOffsetLive = function (val) {
@@ -3472,40 +3724,103 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 5 (v5)';
+    lastUpdaterState = st;
+    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 6 (v6)';
     const sbVer = document.getElementById('sidebar-app-version');
+    const sbBtn = document.getElementById('btn-sidebar-version');
+    const sbSpin = document.getElementById('sidebar-update-spin-icon');
+    const sbUpdLbl = document.getElementById('sidebar-update-btn-label');
     const setVer = document.getElementById('settings-app-version-badge');
     const setStatus = document.getElementById('updater-settings-status');
-    if (sbVer) sbVer.textContent = verLabel;
+    const setProgWrap = document.getElementById('updater-settings-progress-wrap');
+    const setProgBar = document.getElementById('updater-settings-progress-bar');
+    const setProgPct = document.getElementById('updater-settings-progress-percent');
+    const setProgLbl = document.getElementById('updater-settings-progress-label');
+
+    if (sbVer) sbVer.textContent = st.status === 'downloaded' ? 'تحديث جاهز ✓' : verLabel;
+    if (sbBtn) sbBtn.classList.toggle('update-ready', st.status === 'downloaded');
+    if (sbSpin) sbSpin.classList.toggle('fa-spin', st.status === 'checking' || st.status === 'downloading');
+    if (sbUpdLbl) {
+      sbUpdLbl.textContent = st.status === 'downloaded' ? 'تثبيت'
+        : st.status === 'downloading' ? `${st.percent || 0}%`
+        : st.status === 'checking' ? 'فحص...'
+        : 'تحديث';
+    }
     if (setVer) setVer.textContent = verLabel;
     if (setStatus && st.message) setStatus.textContent = st.message;
 
     const banner = document.getElementById('live-updater-banner');
+    const bIcon = document.getElementById('live-updater-icon');
+    const bProgBox = document.getElementById('live-updater-progress-box');
     const bar = document.getElementById('live-updater-bar');
     const pct = document.getElementById('live-updater-pct');
     const bTxt = document.getElementById('live-updater-text');
     const bInst = document.getElementById('btn-banner-install-now');
     const setInst = document.getElementById('btn-install-update');
 
-    if (st.status === 'downloading') {
+    if (st.status === 'checking' && !st.silent) {
       if (banner) banner.style.display = 'flex';
+      if (bIcon) bIcon.className = 'fas fa-sync-alt fa-spin';
+      if (bTxt) bTxt.textContent = st.message || 'جاري التحقق من وجود تحديثات جديدة...';
+      if (bProgBox) bProgBox.style.display = 'none';
+      if (bInst) bInst.style.display = 'none';
+    } else if (st.status === 'downloading') {
+      if (banner) banner.style.display = 'flex';
+      if (bIcon) bIcon.className = 'fas fa-cloud-download-alt fa-spin';
       if (bTxt) bTxt.textContent = st.message || 'جاري تحميل التحديث...';
+      if (bProgBox) bProgBox.style.display = 'flex';
       if (bar) bar.style.width = `${st.percent || 0}%`;
       if (pct) pct.textContent = `${st.percent || 0}%`;
+      if (bInst) bInst.style.display = 'none';
+      if (setProgWrap) setProgWrap.style.display = 'block';
+      if (setProgBar) setProgBar.style.width = `${st.percent || 0}%`;
+      if (setProgPct) setProgPct.textContent = `${st.percent || 0}%`;
+      if (setProgLbl) setProgLbl.textContent = st.message || 'جاري التحميل...';
     } else if (st.status === 'downloaded') {
       if (banner) banner.style.display = 'flex';
-      if (bTxt) bTxt.textContent = st.message || 'التحديث جاهز للتثبيت';
+      if (bIcon) bIcon.className = 'fas fa-check-circle';
+      if (bTxt) bTxt.textContent = st.message || 'التحديث جاهز للتثبيت — اضغط «تحديث وإعادة التشغيل»';
+      if (bProgBox) bProgBox.style.display = 'flex';
       if (bar) bar.style.width = '100%';
       if (pct) pct.textContent = '100%';
       if (bInst) bInst.style.display = 'inline-flex';
       if (setInst) setInst.style.display = 'inline-flex';
-    } else if (banner) {
-      banner.style.display = 'none';
+      if (setProgWrap) setProgWrap.style.display = 'block';
+      if (setProgBar) setProgBar.style.width = '100%';
+      if (setProgPct) setProgPct.textContent = '100%';
+      if (setProgLbl) setProgLbl.textContent = 'اكتمل التحميل — جاهز للتثبيت';
+      if (!st.silent) showToast(st.message || 'تم تحميل التحديث الجديد وهو جاهز للتثبيت ✓', 'success');
+    } else {
+      if (banner) banner.style.display = 'none';
+      if (setProgWrap) setProgWrap.style.display = 'none';
+      if (!st.silent && st.message) {
+        if (st.status === 'not-available') showToast(st.message, 'success');
+        else if (st.status === 'error') showToast(st.message, 'warning');
+      }
     }
   }
 
+  window.handleSidebarVersionClick = function () {
+    if (lastUpdaterState && lastUpdaterState.status === 'downloaded') {
+      window.installAppUpdate();
+      return;
+    }
+    window.checkForAppUpdates(true);
+  };
+
   window.checkForAppUpdates = function (manual) {
-    if (window.updaterAPI) window.updaterAPI.checkForUpdates({ silent: !manual });
+    if (!window.updaterAPI) {
+      if (manual) showToast('التحديث التلقائي متاح في النسخة المثبّتة من البرنامج فقط.', 'info');
+      return;
+    }
+    if (manual) {
+      const sbSpin = document.getElementById('sidebar-update-spin-icon');
+      if (sbSpin) sbSpin.classList.add('fa-spin');
+      showToast('جاري التحقق من وجود تحديثات جديدة...', 'info');
+    }
+    window.updaterAPI.checkForUpdates({ silent: !manual }).catch(() => {
+      if (manual) showToast('تعذر الاتصال بخادم التحديثات حالياً.', 'warning');
+    });
   };
   window.downloadAppUpdate = function () {
     if (window.updaterAPI) window.updaterAPI.downloadUpdate();

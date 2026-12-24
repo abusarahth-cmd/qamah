@@ -160,7 +160,10 @@ function setupAutoUpdater() {
     debug: (m) => logUpdater('DEBUG: ' + m)
   };
   try {
-    autoUpdater.requestHeaders = { 'Cache-Control': 'no-cache, no-store, must-revalidate' };
+    autoUpdater.requestHeaders = {
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Pragma': 'no-cache'
+    };
   } catch (e) {}
 
   autoUpdater.on('checking-for-update', () => {
@@ -200,14 +203,14 @@ function setupAutoUpdater() {
     });
     isManualUpdateCheck = false;
 
-    // مراقب احتياطي: إذا لم يبدأ التقدم خلال 6 ثوانٍ يتم استدعاء downloadUpdate صراحةً
+    // مراقب احتياطي: إذا لم يبدأ التقدم خلال 4 ثوانٍ يتم استدعاء downloadUpdate صراحةً
     if (downloadWatchdogTimer) clearTimeout(downloadWatchdogTimer);
     downloadWatchdogTimer = setTimeout(() => {
       if (isDownloadingUpdate && !hasReceivedDownloadProgress && updateState.status !== 'downloaded') {
         logUpdater('Watchdog triggering explicit downloadUpdate()');
         try { autoUpdater.downloadUpdate().catch((e) => logUpdater('Watchdog download error: ' + e.message)); } catch (e) {}
       }
-    }, 6000);
+    }, 4000);
   });
 
   autoUpdater.on('update-not-available', () => {
@@ -624,7 +627,7 @@ function createWindow() {
 
   mainWindow.on('focus', () => {
     if (app.isPackaged && !isCheckingForUpdate && !isDownloadingUpdate && updateState.status !== 'downloaded' && updateState.status !== 'available') {
-      if (Date.now() - lastUpdateCheckAt > 3 * 60 * 1000) {
+      if (Date.now() - lastUpdateCheckAt > 60 * 1000) {
         triggerUpdateCheck(false);
       }
     }
@@ -634,27 +637,27 @@ function createWindow() {
     initWhatsAppManager();
     notifyMainWindow('updater-status', updateState);
     if (app.isPackaged) {
-      // فحص تلقائي فوري بعد التشغيل بـ 2.5 ثانية لتظهر رسالة وجود تحديث تلقائياً دون الحاجة للضغط على زر تحديث
+      // فحص تلقائي فوري بعد التشغيل بـ 1.5 ثانية لتظهر رسالة وجود تحديث بسرعة دون الحاجة للضغط اليدوي
       setTimeout(() => {
         if (!isCheckingForUpdate && !isDownloadingUpdate && updateState.status !== 'downloaded') {
           triggerUpdateCheck(false);
         }
-      }, 2500);
+      }, 1500);
 
-      // محاولة احتياطية بعد 20 ثانية في حال لم يكن الاتصال بالإنترنت جاهزاً لحظة تشغيل الجهاز
+      // محاولة احتياطية بعد 12 ثانية في حال لم يكن الاتصال بالإنترنت جاهزاً لحظة تشغيل الجهاز
       setTimeout(() => {
         if (!isCheckingForUpdate && !isDownloadingUpdate && (updateState.status === 'idle' || updateState.status === 'error')) {
           triggerUpdateCheck(false);
         }
-      }, 20000);
+      }, 12000);
 
-      // فحص دوري تلقائي في الخلفية كل 10 دقائق لاكتشاف أي تحديث جديد فور رفعه وإظهار رسالة التحديث تلقائياً
+      // فحص دوري تلقائي سريع في الخلفية كل 3 دقائق لاكتشاف أي تحديث جديد فور رفعه
       if (updateCheckInterval) clearInterval(updateCheckInterval);
       updateCheckInterval = setInterval(() => {
         if (!isCheckingForUpdate && !isDownloadingUpdate && updateState.status !== 'downloaded') {
           triggerUpdateCheck(false);
         }
-      }, 10 * 60 * 1000);
+      }, 3 * 60 * 1000);
     }
   });
 }
