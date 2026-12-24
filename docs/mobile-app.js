@@ -1,24 +1,23 @@
 /**
  * ============================================================================
- * Qamah Mobile PWA v3 — تطبيق الصعود للقمة للمعلمين ومنسوبي المدرسة وأولياء الأمور
- * - للموظفين (معلم، وكيل، موجه، رائد نشاط، مدير):
- *   * يرى فقط الصفوف والفصول المسندة له
- *   * يتقيد باليوم الحالي فقط (لا يستطيع الرجوع ليوم سابق ولا يوم قادم)
- *   * تظهر له فقط قواعد التميز الإيجابية والسلبية المصرح بها لصفته الوظيفية
- *   * تحديث مباشر وفوري لمجموع نقاط الطالب ولشاشة التميز بالمدرسة كل 3 ثوانٍ
- * - لولي الأمر (اطلاع فقط):
- *   * يظهر له فقط المجموع الكلي لنقاط الطالب
- *   * إذا لديه أكثر من ابن بنفس رقم الجوال يظهر له جميع أبنائه تلقائياً
+ * Qamah Mobile PWA v4 — تطبيق الصعود للقمة للمعلمين ومنسوبي المدرسة وأولياء الأمور
+ * - حفظ بيانات السحابة والدخول عند التثبيت على الشاشة الرئيسية للآيفون والأندرويد (Manifest + URL + Cache + Cookie)
+ * - حماية كاملة لاختيار القاعدة الإيجابية والسلبية من الاختفاء أثناء المزامنة بالخلفية
+ * - مزامنة فورية بدون تأخير (صف فوري عند وجود مزامنة جارية + تحديث كل 1.5 ثانية)
+ * - للموظفين: تقيد باليوم الحالي فقط + قواعد الصفة الوظيفية فقط
+ * - لولي الأمر: اطلاع فقط على المجموع الكلي لجميع أبنائه
  * ============================================================================
  */
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 3 (v3)';
+  const APP_VERSION_LABEL = 'الإصدار 4 (v4)';
   const SESSION_KEY = 'qamah_mobile_session_v1';
   const SAVED_CREDS_KEY = 'qamah_mobile_saved_creds_v1';
   const PENDING_KEY = 'qamah_mobile_pending_v1';
   const CLOUD_CFG_KEY = 'qamah_mobile_cloud_cfg_v1';
+  const PREFS_CACHE_NAME = 'qamah-pwa-prefs-v1';
+  const PREFS_CACHE_URL = './__qamah_prefs.json';
 
   const JOB_TITLE_LABELS = {
     teacher: 'معلم',
@@ -32,6 +31,7 @@
   let pending = { pointLogs: [] };
   let activeTab = 'evaluate';
   let isSyncing = false;
+  let syncQueuedAfterCurrent = false;
   let pendingMobileRender = false;
   let mobileSyncInterval = null;
 
@@ -70,30 +70,124 @@
     el.textContent = msg;
     el.style.display = 'block';
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => { el.style.display = 'none'; }, 3000);
+    toast._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
+  }
+
+  // حفظ واسترجاع احتياطي متعدد القنوات (localStorage + Cookie + Cache API) لضمان بقاء الإعدادات عند التثبيت على الشاشة الرئيسية للآيفون
+  function writeCookie(name, val) {
+    try {
+      document.cookie = `${name}=${encodeURIComponent(val)}; max-age=31536000; path=/; SameSite=Lax`;
+    } catch (e) {}
+  }
+
+  function readCookie(name) {
+    try {
+      const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+      return m ? decodeURIComponent(m[1]) : '';
+    } catch (e) { return ''; }
+  }
+
+  async function savePrefsToCacheApi(obj) {
+    try {
+      if (typeof caches === 'undefined') return;
+      const cache = await caches.open(PREFS_CACHE_NAME);
+      await cache.put(PREFS_CACHE_URL, new Response(JSON.stringify(obj), {
+        headers: { 'Content-Type': 'application/json' }
+      }));
+    } catch (e) {}
+  }
+
+  async function readPrefsFromCacheApi() {
+    try {
+      if (typeof caches === 'undefined') return null;
+      const cache = await caches.open(PREFS_CACHE_NAME);
+      const res = await cache.match(PREFS_CACHE_URL);
+      if (!res) return null;
+      return await res.json();
+    } catch (e) { return null; }
+  }
+
+  function updateDynamicManifestWithCurrentPrefs(centerCode, url, key, pin, roleHint, pn, on) {
+    try {
+      const base = new URL('./', window.location.href).href;
+      const startParams = new URLSearchParams();
+      if (centerCode) startParams.set('c', centerCode);
+      if (url) startParams.set('u', url);
+      if (key) startParams.set('k', key);
+      if (pin) startParams.set('p', pin);
+      if (roleHint) startParams.set('role', roleHint);
+      if (pn) startParams.set('pn', pn);
+      if (on) startParams.set('on', on);
+      const fullStartUrl = startParams.toString() ? `${base}?${startParams.toString()}` : window.location.href;
+      const iconUrl = new URL('icon.png', base).href;
+      const title = (pn || 'الصعود للقمة').trim();
+      const isParent = roleHint === 'parent';
+      const manifestObj = {
+        name: isParent ? `${title} — ولي الأمر` : title,
+        short_name: title.slice(0, 18),
+        start_url: fullStartUrl,
+        scope: base,
+        display: 'standalone',
+        orientation: 'portrait',
+        background_color: isParent ? '#2e1065' : '#0f172a',
+        theme_color: isParent ? '#4c1d95' : '#1e3a8a',
+        lang: 'ar',
+        dir: 'rtl',
+        icons: [{ src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }]
+      };
+      const link = document.getElementById('dynamic-manifest-link');
+      if (link) {
+        link.setAttribute('href', 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifestObj)));
+      }
+      // تحديث شريط العنوان الصامت بالرابط الكامل (ليحفظه Safari عند الضغط على «إضافة إلى الشاشة الرئيسية»)
+      if (window.history && window.history.replaceState && startParams.toString()) {
+        window.history.replaceState(null, '', `?${startParams.toString()}`);
+      }
+    } catch (e) {}
   }
 
   function getSavedCloudCfg() {
     try {
       const saved = JSON.parse(localStorage.getItem(CLOUD_CFG_KEY) || '{}');
-      return {
-        url: (saved.url || '').trim().replace(/\/+$/, ''),
-        key: (saved.key || '').trim()
-      };
+      let url = (saved.url || '').trim().replace(/\/+$/, '');
+      let key = (saved.key || '').trim();
+      if (!url || !key) {
+        const cRaw = readCookie('qmh_cfg');
+        if (cRaw) {
+          const parsed = JSON.parse(cRaw);
+          if (!url && parsed.url) url = String(parsed.url).trim().replace(/\/+$/, '');
+          if (!key && parsed.key) key = String(parsed.key).trim();
+        }
+      }
+      return { url, key };
     } catch (e) {
       return { url: '', key: '' };
     }
   }
 
   function saveCloudCfg(url, key) {
-    localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify({
+    const clean = {
       url: String(url || '').trim().replace(/\/+$/, ''),
       key: String(key || '').trim()
-    }));
+    };
+    localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(clean));
+    if (clean.url && clean.key) writeCookie('qmh_cfg', JSON.stringify(clean));
   }
 
   function loadSavedCreds() {
-    try { const raw = localStorage.getItem(SAVED_CREDS_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+    try {
+      const raw = localStorage.getItem(SAVED_CREDS_KEY);
+      if (raw) return JSON.parse(raw);
+      const cRaw = readCookie('qmh_creds');
+      if (cRaw) return JSON.parse(cRaw);
+      return null;
+    } catch (e) { return null; }
+  }
+
+  function saveCredsEverywhere(credsObj, cloudObj) {
+    try { localStorage.setItem(SAVED_CREDS_KEY, JSON.stringify(credsObj)); } catch (e) {}
+    try { writeCookie('qmh_creds', JSON.stringify({ centerCode: credsObj.centerCode, pin: credsObj.pin, role: credsObj.role || '' })); } catch (e) {}
+    savePrefsToCacheApi({ creds: credsObj, cloud: cloudObj || getSavedCloudCfg() });
   }
 
   function loadLocalSession() {
@@ -110,7 +204,7 @@
 
   async function callRpc(url, key, fnName, body) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutId = controller ? setTimeout(() => controller.abort(), 9000) : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 8000) : null;
     try {
       const res = await fetch(`${url}/rest/v1/rpc/${fnName}`, {
         method: 'POST',
@@ -163,10 +257,22 @@
     toast('تم مسح الرقم السري المحفوظ');
   };
 
-  function parseQueryParams() {
+  async function parseQueryParamsAndRecoverPrefs() {
     const q = new URLSearchParams(window.location.search);
-    const c = q.get('c'), u = q.get('u'), k = q.get('k'), p = q.get('p');
+    let c = q.get('c'), u = q.get('u'), k = q.get('k'), p = q.get('p');
     const pn = q.get('pn'), on = q.get('on'), roleHint = q.get('role');
+
+    // استرجاع احتياطي من Cache API إن فُتح التطبيق من الشاشة الرئيسية بدون معلمات في الرابط
+    if (!u || !k || !c) {
+      const cached = await readPrefsFromCacheApi();
+      if (cached) {
+        if (!u && cached.cloud && cached.cloud.url) u = cached.cloud.url;
+        if (!k && cached.cloud && cached.cloud.key) k = cached.cloud.key;
+        if (!c && cached.creds && cached.creds.centerCode) c = cached.creds.centerCode;
+        if (!p && cached.creds && cached.creds.pin) p = cached.creds.pin;
+      }
+    }
+
     if (u && k) saveCloudCfg(u, k);
     if (c) document.getElementById('inp-center-code').value = c.toUpperCase();
     if (p) document.getElementById('inp-pin').value = p;
@@ -188,17 +294,37 @@
     const cfg = getSavedCloudCfg();
     document.getElementById('inp-cloud-url').value = cfg.url;
     document.getElementById('inp-cloud-key').value = cfg.key;
-    if (!cfg.url || !cfg.key) {
+    if (cfg.url && cfg.key) {
+      document.getElementById('cloud-advanced-box').classList.add('hidden');
+      savePrefsToCacheApi({
+        cloud: cfg,
+        creds: {
+          centerCode: (c || document.getElementById('inp-center-code').value || '').toUpperCase(),
+          pin: p || document.getElementById('inp-pin').value || '',
+          role: roleHint || '',
+          programTitle: pn || '',
+          schoolName: on || ''
+        }
+      });
+      updateDynamicManifestWithCurrentPrefs(
+        (c || document.getElementById('inp-center-code').value || '').toUpperCase(),
+        cfg.url, cfg.key,
+        p || document.getElementById('inp-pin').value || '',
+        roleHint || '', pn || '', on || ''
+      );
+    } else {
       document.getElementById('cloud-advanced-box').classList.remove('hidden');
     }
+
+    return {
+      hasCompleteAutoLogin: Boolean(cfg.url && cfg.key && (c || document.getElementById('inp-center-code').value) && (p || document.getElementById('inp-pin').value))
+    };
   }
 
   function filterCriteriaForSession(allCriteria, role, jobTitle) {
     const list = Array.isArray(allCriteria) ? allCriteria : [];
     if (role === 'admin') return list;
-    if (jobTitle === 'teacher') {
-      return list.filter((c) => (c.visibility || 'all') === 'all');
-    }
+    if (jobTitle === 'teacher') return list.filter((c) => (c.visibility || 'all') === 'all');
     return list;
   }
 
@@ -249,18 +375,23 @@
       if (role === 'parent') pending = { pointLogs: [] };
       persistLocal();
 
+      const progTitle = (session.centerMeta && session.centerMeta.name) || 'الصعود للقمة';
+      const schoolName = (session.centerMeta && session.centerMeta.organization) || '';
       const remCb = document.getElementById('chk-remember-mobile');
       if (!remCb || remCb.checked) {
-        localStorage.setItem(SAVED_CREDS_KEY, JSON.stringify({
-          centerCode, pin,
+        saveCredsEverywhere({
+          centerCode, pin, role,
           userName: session.userName,
-          programTitle: (session.centerMeta && session.centerMeta.name) || 'الصعود للقمة',
-          schoolName: (session.centerMeta && session.centerMeta.organization) || '',
+          programTitle: progTitle,
+          schoolName: schoolName,
           logo: (session.centerMeta && session.centerMeta.logo) || ''
-        }));
+        }, cfg);
       } else {
         localStorage.removeItem(SAVED_CREDS_KEY);
       }
+      // تثبيت الرابط والـ Manifest الديناميكي حتى عند إضافة التطبيق للشاشة الرئيسية بعد تسجيل الدخول
+      updateDynamicManifestWithCurrentPrefs(centerCode, cfg.url, cfg.key, pin, role, progTitle, schoolName);
+
       enterAppView();
       toast(`أهلاً بك ${session.userName}`);
     } catch (err) {
@@ -367,8 +498,10 @@
     if (classes.length > 1) html += '<option value="all">جميع الصفوف والفصول المسندة</option>';
     html += classes.map((c) => `<option value="${esc(c.id)}">${esc(c.grade)} — فصل ${esc(c.className)}</option>`).join('');
     if (!html) html = '<option value="">لا توجد فصول مسندة بعد</option>';
-    sel.innerHTML = html;
-    if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+    if (sel.innerHTML !== html) {
+      sel.innerHTML = html;
+      if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+    }
   }
 
   function enterAppView() {
@@ -490,13 +623,19 @@
   }
 
   // =========================================================================
-  // 2. شاشة التقييم (المعلم، الوكيل، الموجه، رائد النشاط، المدير — اليوم الحالي فقط)
+  // 2. شاشة التقييم (حماية اختيارات القوائم من الاختفاء عند التحديث التلقائي)
   // =========================================================================
   window.renderMobileEvaluate = function () {
     const date = getEffectiveMobileDate();
     const list = getSelectedClassStudents();
     const wrap = document.getElementById('m-evaluate-list');
     if (!wrap) return;
+
+    // حفظ أي اختيار قائم داخل القوائم المنسدلة قبل إعادة الرسم حتى لا يختفي أبداً قبل الضغط على «اعتماد»
+    const preservedSelections = new Map();
+    wrap.querySelectorAll('select[id^="mrule-"]').forEach((sel) => {
+      if (sel.value) preservedSelections.set(sel.id, sel.value);
+    });
 
     const rules = session.criteria || [];
     const jtLabel = JOB_TITLE_LABELS[session.jobTitle] || 'معلم';
@@ -558,6 +697,12 @@
           </div>
         </div>`;
     }).join('');
+
+    // استعادة أي اختيارات كان الموظف يختارها قبل التحديث
+    preservedSelections.forEach((val, id) => {
+      const sel = document.getElementById(id);
+      if (sel) sel.value = val;
+    });
   };
 
   window.mApplyRule = function (stId) {
@@ -589,11 +734,13 @@
       updatedAt: nowIso
     };
 
+    if (sel) sel.value = '';
     session.pointLogs.push(entry);
     pending.pointLogs.push(entry);
     persistLocal();
     renderMobileEvaluate();
     toast(`✓ ${st.name}: ${pts >= 0 ? '+' + pts : pts} (${rule.name})`);
+    // رفع فوري للسحابة (مع وضعها في الصف إذا كانت هناك مزامنة جارية)
     syncMobileNow(false);
   };
 
@@ -665,7 +812,7 @@
   }
 
   // =========================================================================
-  // 4. المزامنة السحابية التلقائية الفورية كل 3 ثوانٍ
+  // 4. المزامنة السحابية الفورية (كل 1.5 ثانية + بصمة تغيّر لمنع مسح الاختيارات)
   // =========================================================================
   function updateSyncPill() {
     const btn = document.getElementById('m-sync-btn');
@@ -674,7 +821,7 @@
     const cnt = pending.pointLogs.length;
     btn.classList.remove('pending', 'offline');
     if (!navigator.onLine) { btn.classList.add('offline'); txt.textContent = cnt > 0 ? `أوفلاين (${cnt})` : 'أوفلاين'; }
-    else if (isSyncing) { txt.textContent = 'مزامنة...'; }
+    else if (isSyncing && cnt > 0) { txt.textContent = 'جاري الرفع...'; }
     else if (cnt > 0) { btn.classList.add('pending'); txt.textContent = `معلق (${cnt})`; }
     else { txt.textContent = 'متزامن ✓'; }
   }
@@ -682,23 +829,49 @@
   function startMobileAutoSyncLoop() {
     if (mobileSyncInterval) clearInterval(mobileSyncInterval);
     mobileSyncInterval = setInterval(() => {
-      if (session && navigator.onLine && !isSyncing) syncMobileNow(false);
-    }, 3000);
+      if (session && navigator.onLine && !isSyncing && document.visibilityState !== 'hidden') {
+        syncMobileNow(false);
+      }
+    }, 1500);
   }
 
-  function isMobileUserTyping() {
+  function isMobileUserInteracting() {
     const ae = document.activeElement;
-    if (!ae) return false;
-    const tag = (ae.tagName || '').toUpperCase();
-    return tag === 'INPUT' || tag === 'TEXTAREA';
+    if (ae) {
+      const tag = (ae.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    }
+    // إذا كان الموظف قد اختار قاعدة تميز ولم يضغط «اعتماد» بعد، نؤجل إعادة الرسم التلقائي
+    const selects = document.querySelectorAll('select[id^="mrule-"]');
+    for (let i = 0; i < selects.length; i++) {
+      if (selects[i].value) return true;
+    }
+    return false;
+  }
+
+  function getMobileSessionFingerprint() {
+    if (!session) return '';
+    return JSON.stringify({
+      n: (session.centerMeta && session.centerMeta.name) || '',
+      o: (session.centerMeta && session.centerMeta.organization) || '',
+      cr: (session.criteria || []).map((x) => `${x.id}:${x.name}:${x.points}:${x.visibility || 'all'}`),
+      c: (session.classes || []).map((x) => `${x.id}:${x.grade}:${x.className}`),
+      s: (session.students || []).map((x) => `${x.id}:${x.name}:${x.grade}:${x.className}:${x.totalPoints || 0}`),
+      p: (session.pointLogs || []).map((x) => `${x.id}:${x.points}:${x.note || ''}:${x.updatedAt || ''}`)
+    });
   }
 
   window.syncMobileNow = async function (showMsg) {
-    if (!session || isSyncing) return;
+    if (!session) return;
+    if (isSyncing) {
+      if (pending.pointLogs.length > 0 || showMsg) syncQueuedAfterCurrent = true;
+      return;
+    }
     if (!navigator.onLine) { if (showMsg) toast('لا يوجد إنترنت — محفوظ محلياً'); updateSyncPill(); return; }
     const cfg = getSavedCloudCfg();
     if (!cfg.url || !cfg.key) return;
     isSyncing = true;
+    const beforeFp = getMobileSessionFingerprint();
     if (showMsg || pending.pointLogs.length > 0) updateSyncPill();
 
     const toSend = session.role === 'parent' ? [] : pending.pointLogs.slice();
@@ -730,11 +903,14 @@
       session.lastSyncAt = res.serverTime || new Date().toISOString();
       persistLocal();
 
-      if (!isMobileAdmin()) applyMobileDateRestriction();
-      applyMobileHeaderBranding();
-      populateMobileClassSelect();
-      if (isMobileUserTyping() && !showMsg) pendingMobileRender = true;
-      else renderMobileActiveView();
+      const afterFp = getMobileSessionFingerprint();
+      if (beforeFp !== afterFp || showMsg) {
+        if (!isMobileAdmin()) applyMobileDateRestriction();
+        applyMobileHeaderBranding();
+        populateMobileClassSelect();
+        if (isMobileUserInteracting() && !showMsg) pendingMobileRender = true;
+        else renderMobileActiveView();
+      }
 
       if (showMsg) toast('تمت المزامنة وجلب أحدث النقاط ✓');
     } catch (err) {
@@ -742,34 +918,52 @@
     } finally {
       isSyncing = false;
       updateSyncPill();
+      if (syncQueuedAfterCurrent) {
+        syncQueuedAfterCurrent = false;
+        setTimeout(() => syncMobileNow(false), 60);
+      }
     }
   };
 
   function setupPwaSw() {
     if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+      reg.update().catch(() => {});
+    }).catch(() => {});
   }
 
   window.addEventListener('online', () => { updateSyncPill(); syncMobileNow(false); });
   window.addEventListener('offline', () => updateSyncPill());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && session && navigator.onLine) syncMobileNow(false);
+  });
   document.addEventListener('focusout', () => {
     setTimeout(() => {
-      if (pendingMobileRender && !isMobileUserTyping()) {
+      if (pendingMobileRender && !isMobileUserInteracting()) {
         pendingMobileRender = false;
         renderMobileActiveView();
       }
-    }, 150);
+    }, 180);
   });
 
-  document.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('DOMContentLoaded', async () => {
     setupPwaSw();
     const lv = document.getElementById('login-version-badge');
     if (lv) lv.innerHTML = `<i class="fas fa-code-branch"></i> ${APP_VERSION_LABEL}`;
     loadLocalSession();
-    parseQueryParams();
+    const initInfo = await parseQueryParamsAndRecoverPrefs();
     if (session && session.centerCode && session.pin) {
+      const cfg = getSavedCloudCfg();
+      updateDynamicManifestWithCurrentPrefs(
+        session.centerCode, cfg.url, cfg.key, session.pin, session.role,
+        (session.centerMeta && session.centerMeta.name) || 'الصعود للقمة',
+        (session.centerMeta && session.centerMeta.organization) || ''
+      );
       enterAppView();
       if (navigator.onLine) syncMobileNow(false);
+    } else if (initInfo && initInfo.hasCompleteAutoLogin && navigator.onLine) {
+      // دخول تلقائي فوري عند فتح الرابط أو أيقونة الشاشة الرئيسية لأول مرة ببيانات مكتملة
+      handleMobileLogin();
     }
   });
 })();

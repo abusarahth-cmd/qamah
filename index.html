@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 3)</title>
+    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 4)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -591,7 +591,7 @@
             <div style="text-align:center;">
                 <img src="icon.png" alt="الصعود للقمة" style="width:78px;height:78px;border-radius:18px;border:2px solid #fbbf24;margin-bottom:0.75rem;box-shadow:0 6px 20px rgba(251,191,36,0.35);">
                 <h1 style="font-size:1.6rem;font-weight:900;color:#fff;">مرحباً بك في برنامج الصعود للقمة</h1>
-                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 3</p>
+                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 4</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -739,7 +739,7 @@
         <div class="sidebar-footer">
             <span style="display:inline-flex;align-items:center;gap:5px;font-weight:800;">
                 <i class="fas fa-code-branch" style="color:#fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 3 (v3)</span>
+                <span id="sidebar-app-version">الإصدار 4 (v4)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background:rgba(255,255,255,0.14);color:#fff;border:1px solid rgba(251,191,36,0.4);border-radius:6px;padding:3px 8px;font-size:0.74rem;font-weight:700;cursor:pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -988,9 +988,9 @@
                         <select id="std-class-filter" class="form-control" style="min-width:140px;" onchange="renderStudentsTab()">
                             <option value="all">جميع الفصول</option>
                         </select>
-                        <select id="std-sort-select" class="form-control" style="min-width:160px;" onchange="renderStudentsTab()">
+                        <select id="std-sort-select" class="form-control" style="min-width:190px;" onchange="renderStudentsTab()">
+                            <option value="grade" selected>فرز: الصف والفصل (افتراضي)</option>
                             <option value="name">فرز: الاسم أبجدياً</option>
-                            <option value="grade">فرز: الصف والفصل</option>
                             <option value="points">فرز: الأعلى نقاطاً</option>
                         </select>
                         <span id="std-count-badge" class="badge badge-info">0 طالب</span>
@@ -1462,9 +1462,9 @@
                     <div class="card" style="border-right:4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color:#0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 3 (v3)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 4 (v4)</span>
                         </div>
-                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 3 (v3)</div>
+                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 4 (v4)</div>
                         <div id="updater-settings-progress-wrap" style="display:none;margin-bottom:0.8rem;">
                             <div style="display:flex;justify-content:space-between;font-size:0.8rem;font-weight:700;color:#0369a1;margin-bottom:0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -1764,6 +1764,57 @@
                 <div id="classes-manage-list" style="max-height:260px;overflow-y:auto;"></div>
             </div>
             <div class="modal-footer"><button type="button" class="btn btn-outline" onclick="closeModal('modal-classes')">إغلاق</button></div>
+        </div>
+    </div>
+
+    <!-- نافذة التقرير الكامل للطالب وتعديل نقاط التميز الإيجابية والسلبية (للمشرف العام) -->
+    <div id="modal-student-report" class="modal-backdrop" style="z-index:9350;">
+        <div class="modal-box" style="max-width:980px;width:95vw;max-height:92vh;">
+            <div class="modal-header" style="background:linear-gradient(135deg,#09122c,#1e3a8a);">
+                <h3 id="sr-modal-title"><i class="fas fa-file-invoice" style="color:#fbbf24;"></i> التقرير التفصيلي للطالب ونقاط التميز</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-student-report')">✕</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="sr-student-id">
+                <div id="sr-summary-header" style="background:#f8fafc;border:1.5px solid var(--border);border-right:4px solid var(--gold-bright);border-radius:0.9rem;padding:0.95rem 1.1rem;margin-bottom:0.9rem;"></div>
+
+                <div class="action-toolbar" style="margin-bottom:0.85rem;">
+                    <label style="font-size:0.82rem;font-weight:800;">من تاريخ:</label>
+                    <input type="date" id="sr-from-date" class="form-control" style="width:auto;padding:0.35rem 0.55rem;" onchange="renderStudentFullReportBody()">
+                    <label style="font-size:0.82rem;font-weight:800;">إلى تاريخ:</label>
+                    <input type="date" id="sr-to-date" class="form-control" style="width:auto;padding:0.35rem 0.55rem;" onchange="renderStudentFullReportBody()">
+                    <select id="sr-type-filter" class="form-control" style="width:auto;min-width:140px;padding:0.35rem 0.55rem;" onchange="renderStudentFullReportBody()">
+                        <option value="all">جميع النقاط</option>
+                        <option value="positive">الإيجابية فقط (+)</option>
+                        <option value="negative">السلبية فقط (-)</option>
+                    </select>
+                    <button type="button" class="btn btn-sm btn-gold-sm" onclick="addPointFromStudentReport()"><i class="fas fa-plus-circle"></i> إضافة نقطة (لأي يوم)</button>
+                    <button type="button" class="btn btn-sm btn-primary" onclick="printStudentFullReport()"><i class="fas fa-print"></i> طباعة / PDF / Word</button>
+                </div>
+
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="width:42px;">#</th>
+                                <th>التاريخ الهجري</th>
+                                <th>التاريخ الميلادي</th>
+                                <th>النوع</th>
+                                <th>القاعدة / السبب</th>
+                                <th>النقاط</th>
+                                <th>المُقيِّم (الاسم والصفة)</th>
+                                <th style="text-align:center;">تعديل / حذف</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sr-movements-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-gold-sm" onclick="addPointFromStudentReport()"><i class="fas fa-plus"></i> إضافة نقطة إيجابية / سلبية</button>
+                <button type="button" class="btn btn-primary" onclick="printStudentFullReport()"><i class="fas fa-print"></i> طباعة التقرير الكامل</button>
+                <button type="button" class="btn btn-outline" onclick="closeModal('modal-student-report')">إغلاق</button>
+            </div>
         </div>
     </div>
 

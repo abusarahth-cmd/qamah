@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * Qamah Engine v3 — المحرك الشامل لبرنامج الصعود للقمة للتميز الطلابي للمدارس
+ * Qamah Engine v4 — المحرك الشامل لبرنامج الصعود للقمة للتميز الطلابي للمدارس
  * - استيراد طلاب متوافق مع نظام نور (الاسم، الهوية، الصف، الفصل، جوال ولي الأمر)
  * - إدارة المعلمين والمنسوبين (معلم، وكيل، موجه، رائد نشاط، مدير) وإسناد متعدد للصفوف والفصول
  * - قواعد التميز الإيجابية (+) والسلبية (-) مع صلاحية الظهور (الجميع / الإدارة والتوجيه)
@@ -43,6 +43,8 @@
   };
   let selectedLoginRole = 'admin';
   let syncInProgress = false;
+  let pendingSyncQueued = false;
+  let pendingSyncMasterFlag = false;
   let syncAutoTimer = null;
   let cancelCertSending = false;
   let pendingUiRefresh = false;
@@ -881,11 +883,45 @@
     updateCloudStatusIndicators();
   }
 
+  function getGradeSortOrder(grade) {
+    const s = String(grade || '').trim().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
+    let stageWeight = 400;
+    if (s.includes('ابتدا')) stageWeight = 100;
+    else if (s.includes('متوسط')) stageWeight = 200;
+    else if (s.includes('ثانو')) stageWeight = 300;
+    let ordWeight = 99;
+    if (s.includes('الاول') || s.includes('اول') || /(^|\s)1(\s|$)/.test(s)) ordWeight = 1;
+    else if (s.includes('الثاني') || s.includes('ثاني') || /(^|\s)2(\s|$)/.test(s)) ordWeight = 2;
+    else if (s.includes('الثالث') || s.includes('ثالث') || /(^|\s)3(\s|$)/.test(s)) ordWeight = 3;
+    else if (s.includes('الرابع') || s.includes('رابع') || /(^|\s)4(\s|$)/.test(s)) ordWeight = 4;
+    else if (s.includes('الخامس') || s.includes('خامس') || /(^|\s)5(\s|$)/.test(s)) ordWeight = 5;
+    else if (s.includes('السادس') || s.includes('سادس') || /(^|\s)6(\s|$)/.test(s)) ordWeight = 6;
+    return stageWeight + ordWeight;
+  }
+
+  function getClassSortOrder(className) {
+    const clean = toWesternDigits(String(className || '')).replace(/^فصل\s*/i, '').trim();
+    const num = parseInt(clean, 10);
+    if (!isNaN(num)) return { num, str: clean };
+    return { num: 9999, str: clean };
+  }
+
+  function compareGradeAndClass(gA, cA, gB, cB) {
+    const dG = getGradeSortOrder(gA) - getGradeSortOrder(gB);
+    if (dG !== 0) return dG;
+    const sG = String(gA || '').localeCompare(String(gB || ''), 'ar');
+    if (sG !== 0) return sG;
+    const oA = getClassSortOrder(cA);
+    const oB = getClassSortOrder(cB);
+    if (oA.num !== oB.num) return oA.num - oB.num;
+    return oA.str.localeCompare(oB.str, 'ar', { numeric: true });
+  }
+
   function getUniqueGrades() {
     const set = new Set();
     (appData.circles || []).forEach((c) => { if (c.grade) set.add(c.grade); });
     (appData.students || []).forEach((s) => { if (s.grade) set.add(s.grade); });
-    return Array.from(set);
+    return Array.from(set).sort((a, b) => compareGradeAndClass(a, '', b, ''));
   }
 
   function getUniqueClassesForGrade(grade) {
@@ -896,7 +932,7 @@
     (appData.students || []).forEach((s) => {
       if (!grade || grade === 'all' || s.grade === grade) { if (s.className) set.add(s.className); }
     });
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ar', { numeric: true }));
+    return Array.from(set).sort((a, b) => compareGradeAndClass('', a, '', b));
   }
 
   function refreshAllUI() {
@@ -964,13 +1000,14 @@
           return `
             <tr>
               <td><strong style="font-size:1rem;">${medal}</strong></td>
-              <td><strong>${escapeHtml(r.student.name)}</strong></td>
+              <td><strong style="cursor:pointer;color:var(--primary-dark);text-decoration:underline;" onclick="openStudentFullReport('${r.student.id}')" title="انقر لعرض التقرير الكامل لنقاط الطالب">${escapeHtml(r.student.name)}</strong></td>
               <td>${escapeHtml(r.student.grade || '---')}</td>
               <td>${escapeHtml(r.student.className || '---')}</td>
               <td><span class="badge badge-success">+${r.stats.positive}</span></td>
               <td><span class="badge badge-danger">${r.stats.negative}</span></td>
               <td><span class="badge badge-gold" style="font-size:0.86rem;">${r.stats.net} نقطة</span></td>
-              <td style="text-align:center;">
+              <td style="text-align:center;white-space:nowrap;">
+                <button type="button" class="btn btn-sm btn-outline" onclick="openStudentFullReport('${r.student.id}')" title="عرض التقرير الكامل وتعديل النقاط"><i class="fas fa-file-invoice"></i> التقرير</button>
                 <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCongratsWhatsApp('${r.student.id}', ${i + 1})"><i class="fab fa-whatsapp"></i> تهنئة ولي الأمر</button>
               </td>
             </tr>`;
@@ -1200,7 +1237,7 @@
     const q = (document.getElementById('std-search-input').value || '').trim().toLowerCase();
     const gFilter = gSel.value || 'all';
     const cFilter = document.getElementById('std-class-filter').value || 'all';
-    const sortBy = document.getElementById('std-sort-select').value || 'name';
+    const sortBy = document.getElementById('std-sort-select').value || 'grade';
 
     let list = (appData.students || []).filter((s) => {
       if (gFilter !== 'all' && s.grade !== gFilter) return false;
@@ -1213,8 +1250,8 @@
     });
 
     if (sortBy === 'points') list.sort((a, b) => getStudentPointStats(b.id).net - getStudentPointStats(a.id).net);
-    else if (sortBy === 'grade') list.sort((a, b) => `${a.grade}_${a.className}`.localeCompare(`${b.grade}_${b.className}`, 'ar', { numeric: true }) || a.name.localeCompare(b.name, 'ar'));
-    else list.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    else if (sortBy === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    else list.sort((a, b) => compareGradeAndClass(a.grade, a.className, b.grade, b.className) || a.name.localeCompare(b.name, 'ar'));
 
     document.getElementById('std-count-badge').textContent = `${list.length} طالب`;
 
@@ -1236,7 +1273,7 @@
           return `
             <tr>
               <td>${idx + 1}</td>
-              <td><strong>${escapeHtml(s.name)}</strong></td>
+              <td><strong style="cursor:pointer;color:var(--primary-dark);text-decoration:underline;" onclick="openStudentFullReport('${s.id}')" title="انقر لعرض التقرير الكامل لنقاط الطالب ومن قام بتقييمه">${escapeHtml(s.name)}</strong></td>
               <td dir="ltr" style="font-family:monospace;">${escapeHtml(s.nationalId || '---')}</td>
               <td>${escapeHtml(s.grade || '---')}</td>
               <td><span class="badge badge-info">فصل ${escapeHtml(s.className || '1')}</span></td>
@@ -1244,11 +1281,12 @@
                 <div dir="ltr" style="font-family:monospace;font-weight:700;">${escapeHtml(s.guardianPhone || '---')}</div>
                 ${acc ? `<span class="badge badge-purple" style="margin-top:2px;font-size:0.7rem;">رمز ولي الأمر: ${escapeHtml(acc.pin)}${sibs > 1 ? ` (${sibs} أبناء)` : ''}</span>` : ''}
               </td>
-              <td><span class="badge badge-gold" style="font-size:0.86rem;">${st.net} نقطة</span></td>
+              <td><span class="badge badge-gold" style="font-size:0.86rem;cursor:pointer;" onclick="openStudentFullReport('${s.id}')" title="عرض تفاصيل النقاط">${st.net} نقطة</span></td>
               <td style="text-align:center;white-space:nowrap;">
+                <button type="button" class="btn btn-sm btn-primary" onclick="openStudentFullReport('${s.id}')" title="التقرير الكامل لنقاط الطالب وتعديلها"><i class="fas fa-file-invoice"></i> تقرير</button>
                 ${pk ? `<button type="button" class="btn btn-sm btn-success" style="background:#6d28d9;" onclick="sendGuardianLoginWhatsApp('${pk}')" title="إرسال تطبيق ولي الأمر عبر واتساب"><i class="fab fa-whatsapp"></i> ولي الأمر</button>
                 <button type="button" class="btn btn-sm btn-outline" onclick="openGuardianQrModal('${pk}')" title="باركود ولي الأمر"><i class="fas fa-qrcode"></i></button>` : ''}
-                <button type="button" class="btn btn-sm btn-outline" onclick="openStudentModal('${s.id}')" title="تعديل"><i class="fas fa-edit"></i></button>
+                <button type="button" class="btn btn-sm btn-outline" onclick="openStudentModal('${s.id}')" title="تعديل بيانات الطالب"><i class="fas fa-edit"></i></button>
                 <button type="button" class="btn btn-sm btn-danger" onclick="deleteStudent('${s.id}')" title="حذف"><i class="fas fa-trash"></i></button>
               </td>
             </tr>`;
@@ -1612,7 +1650,7 @@
 
     const assigned = new Set(t ? (Array.isArray(t.classIds) ? t.classIds : (t.circleIds || [])) : []);
     const box = document.getElementById('tch-classes-checkboxes');
-    const classes = (appData.circles || []).slice().sort((a, b) => `${a.grade}_${a.className}`.localeCompare(`${b.grade}_${b.className}`, 'ar', { numeric: true }));
+    const classes = (appData.circles || []).slice().sort((a, b) => compareGradeAndClass(a.grade, a.className, b.grade, b.className));
     if (classes.length === 0) {
       box.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);font-size:0.83rem;padding:0.8rem;">لا توجد صفوف وفصول بعد — استورد الطلاب من نظام نور أو أضف الفصول من «إدارة الصفوف والفصول».</div>';
     } else {
@@ -1773,7 +1811,7 @@
 
   function renderClassesManageList() {
     const el = document.getElementById('classes-manage-list');
-    const classes = (appData.circles || []).slice().sort((a, b) => `${a.grade}_${a.className}`.localeCompare(`${b.grade}_${b.className}`, 'ar', { numeric: true }));
+    const classes = (appData.circles || []).slice().sort((a, b) => compareGradeAndClass(a.grade, a.className, b.grade, b.className));
     el.innerHTML = classes.length === 0
       ? '<p style="text-align:center;color:var(--text-muted);padding:1rem;">لا توجد فصول مضافة بعد.</p>'
       : classes.map((c) => {
@@ -1941,7 +1979,7 @@
             <tr>
               <td><input type="checkbox" class="pts-cb" value="${escapeHtml(s.id)}" data-rank="${idx + 1}"></td>
               <td><strong>${rankIcon}</strong></td>
-              <td><strong>${escapeHtml(s.name)}</strong></td>
+              <td><strong style="cursor:pointer;color:var(--primary-dark);text-decoration:underline;" onclick="openStudentFullReport('${s.id}')" title="عرض التقرير الكامل لنقاط الطالب وتعديلها">${escapeHtml(s.name)}</strong></td>
               <td>${escapeHtml(getStudentClassLabel(s))}</td>
               <td><span class="badge badge-success">+${item.stats.positive}</span></td>
               <td><span class="badge badge-danger">${item.stats.negative}</span></td>
@@ -1953,7 +1991,7 @@
                 </div>
               </td>
               <td style="text-align:center;white-space:nowrap;">
-                <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('pts-student-filter').value='${s.id}';renderPointsTab()" title="عرض سجل الطالب"><i class="fas fa-history"></i></button>
+                <button type="button" class="btn btn-sm btn-primary" onclick="openStudentFullReport('${s.id}')" title="التقرير الكامل للطالب (الإيجابية والسلبية والمُقيِّم) وتعديل الأيام"><i class="fas fa-file-invoice"></i> تقرير</button>
                 <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCongratsWhatsApp('${s.id}', ${idx + 1})" title="إرسال رسالة تهنئة لولي الأمر عبر واتساب"><i class="fab fa-whatsapp"></i> تهنئة</button>
               </td>
             </tr>`;
@@ -2015,8 +2053,9 @@
       createdAt: nowIso,
       updatedAt: nowIso
     });
-    saveData();
+    saveData(true);
     renderPointsTab();
+    if (window.QamahCloud && window.QamahCloud.isCloudReady(appData.center)) triggerCloudSync(false, true);
     const sign = Number(rule.points) >= 0 ? `+${rule.points}` : `${rule.points}`;
     showToast(`تم تسجيل (${sign}) نقطة لـ ${st.name} بتاريخ ${activeDate} ✓`, 'success');
   };
@@ -2095,10 +2134,163 @@
         updatedAt: nowIso
       });
     }
-    saveData();
+    saveData(true);
     closeModal('modal-custom-points');
-    renderPointsTab();
+    refreshAllUI();
+    refreshOpenStudentReportIfActive();
+    if (window.QamahCloud && window.QamahCloud.isCloudReady(appData.center)) triggerCloudSync(false, true);
     showToast(editId ? 'تم تعديل حركة النقاط بنجاح ✓' : 'تم اعتماد النقاط بنجاح ✓', 'success');
+  };
+
+  // =========================================================================
+  // 9.5. نافذة التقرير الكامل للطالب (النقاط الإيجابية والسلبية والمُقيِّم وتعديل الأيام)
+  // =========================================================================
+  function formatEvaluatorWithRole(log) {
+    const name = (log && log.recordedBy) || 'المشرف العام';
+    const roleCode = (log && log.recordedByRole) || '';
+    const roleLabel = JOB_TITLES[roleCode] ? JOB_TITLES[roleCode].label : '';
+    if (!roleLabel || name.includes(roleLabel) || name === 'المشرف العام') return name;
+    return `${name} (${roleLabel})`;
+  }
+
+  function refreshOpenStudentReportIfActive() {
+    const modal = document.getElementById('modal-student-report');
+    if (modal && modal.classList.contains('open')) {
+      renderStudentFullReportBody();
+    }
+  }
+
+  window.openStudentFullReport = function (studentId) {
+    const st = (appData.students || []).find((s) => s.id === studentId);
+    if (!st) return;
+    document.getElementById('sr-student-id').value = st.id;
+    document.getElementById('sr-from-date').value = '';
+    document.getElementById('sr-to-date').value = '';
+    document.getElementById('sr-type-filter').value = 'all';
+    document.getElementById('sr-modal-title').innerHTML = `<i class="fas fa-file-invoice" style="color:#fbbf24;"></i> التقرير الكامل للطالب: ${escapeHtml(st.name)}`;
+    renderStudentFullReportBody();
+    openModal('modal-student-report');
+  };
+
+  window.renderStudentFullReportBody = function () {
+    const studentId = document.getElementById('sr-student-id').value;
+    const st = (appData.students || []).find((s) => s.id === studentId);
+    if (!st) return;
+    const fromD = document.getElementById('sr-from-date').value || '';
+    const toD = document.getElementById('sr-to-date').value || '';
+    const typeF = document.getElementById('sr-type-filter').value || 'all';
+
+    const stats = getStudentPointStats(st.id, fromD, toD);
+    const logs = getActivePointLogs()
+      .filter((p) => {
+        if (p.studentId !== st.id) return false;
+        if (fromD && p.date && p.date < fromD) return false;
+        if (toD && p.date && p.date > toD) return false;
+        const val = Number(p.points) || 0;
+        if (typeF === 'positive' && val < 0) return false;
+        if (typeF === 'negative' && val >= 0) return false;
+        return true;
+      })
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+    const summaryEl = document.getElementById('sr-summary-header');
+    if (summaryEl) {
+      summaryEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
+          <div>
+            <h3 style="font-size:1.15rem;font-weight:900;color:var(--secondary);margin-bottom:3px;">${escapeHtml(st.name)}</h3>
+            <div style="font-size:0.84rem;color:var(--text-muted);font-weight:700;">
+              الصف والفصل: <strong style="color:var(--primary);">${escapeHtml(getStudentClassLabel(st))}</strong>
+              ${st.nationalId ? ` • الهوية: <span dir="ltr" style="font-family:monospace;">${escapeHtml(st.nationalId)}</span>` : ''}
+              ${st.guardianPhone ? ` • جوال ولي الأمر: <span dir="ltr" style="font-family:monospace;">${escapeHtml(st.guardianPhone)}</span>` : ''}
+            </div>
+          </div>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+            <span class="badge badge-success" style="font-size:0.86rem;padding:0.35rem 0.8rem;">الإيجابي: +${stats.positive}</span>
+            <span class="badge badge-danger" style="font-size:0.86rem;padding:0.35rem 0.8rem;">السلبي: ${stats.negative}</span>
+            <span class="badge badge-gold" style="font-size:0.95rem;padding:0.38rem 0.9rem;">المجموع الصافي: ${stats.net} نقطة</span>
+            <span class="badge badge-info" style="font-size:0.82rem;">عدد الحركات: ${logs.length}</span>
+          </div>
+        </div>`;
+    }
+
+    const tbody = document.getElementById('sr-movements-tbody');
+    if (!tbody) return;
+    const isAdmin = currentSession.role === 'admin';
+    tbody.innerHTML = logs.length === 0
+      ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1.5rem;">لا توجد نقاط إيجابية أو سلبية مسجلة لهذا الطالب في الفترة المحددة.</td></tr>'
+      : logs.map((p, idx) => {
+          const val = Number(p.points) || 0;
+          const isPos = val >= 0;
+          const evaluator = formatEvaluatorWithRole(p);
+          return `
+            <tr>
+              <td>${idx + 1}</td>
+              <td><strong>${escapeHtml(formatHijriDate(p.date, true))}</strong></td>
+              <td dir="ltr" style="font-family:monospace;font-size:0.82rem;color:var(--text-muted);">${escapeHtml(p.date || '---')}</td>
+              <td><span class="badge ${isPos ? 'badge-success' : 'badge-danger'}">${isPos ? 'إيجابي (+)' : 'سلبي (-)'}</span></td>
+              <td><strong>${escapeHtml(p.criteriaName || p.note || 'تقييم')}</strong></td>
+              <td><strong style="font-size:0.95rem;color:${isPos ? '#059669' : '#dc2626'};">${isPos ? '+' + val : val}</strong></td>
+              <td><span class="badge badge-info"><i class="fas fa-user-check"></i> ${escapeHtml(evaluator)}</span></td>
+              <td style="text-align:center;white-space:nowrap;">
+                ${isAdmin ? `
+                  <button type="button" class="btn btn-sm btn-outline" onclick="openCustomPointsModal('${st.id}', '${p.id}')" title="تعديل النقطة أو التاريخ"><i class="fas fa-edit"></i> تعديل</button>
+                  <button type="button" class="btn btn-sm btn-danger" onclick="deletePointLog('${p.id}')" title="حذف الحركة"><i class="fas fa-trash"></i></button>
+                ` : '<span style="color:var(--text-muted);font-size:0.78rem;">اطلاع فقط</span>'}
+              </td>
+            </tr>`;
+        }).join('');
+  };
+
+  window.addPointFromStudentReport = function () {
+    const stId = document.getElementById('sr-student-id').value;
+    if (stId) openCustomPointsModal(stId, '');
+  };
+
+  window.printStudentFullReport = function () {
+    const studentId = document.getElementById('sr-student-id').value;
+    const st = (appData.students || []).find((s) => s.id === studentId);
+    if (!st) return;
+    const fromD = document.getElementById('sr-from-date').value || '';
+    const toD = document.getElementById('sr-to-date').value || '';
+    const typeF = document.getElementById('sr-type-filter').value || 'all';
+    const stats = getStudentPointStats(st.id, fromD, toD);
+    const logs = getActivePointLogs()
+      .filter((p) => {
+        if (p.studentId !== st.id) return false;
+        if (fromD && p.date && p.date < fromD) return false;
+        if (toD && p.date && p.date > toD) return false;
+        const val = Number(p.points) || 0;
+        if (typeF === 'positive' && val < 0) return false;
+        if (typeF === 'negative' && val >= 0) return false;
+        return true;
+      })
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+    const periodLbl = (fromD || toD) ? `الفترة: من ${fromD || 'البداية'} إلى ${toD || 'اليوم'}` : 'جميع التواريخ المسجلة';
+    const rowsHtml = logs.length === 0
+      ? '<tr><td colspan="7" style="text-align:center;">لا توجد حركات مسجلة.</td></tr>'
+      : logs.map((p, i) => {
+          const val = Number(p.points) || 0;
+          return `<tr><td>${i + 1}</td><td>${escapeHtml(formatHijriDate(p.date, true))}</td><td>${escapeHtml(p.date || '')}</td><td>${val >= 0 ? 'إيجابي (+)' : 'سلبي (-)'}</td><td>${escapeHtml(p.criteriaName || p.note || '')}</td><td><strong>${val >= 0 ? '+' + val : val}</strong></td><td>${escapeHtml(formatEvaluatorWithRole(p))}</td></tr>`;
+        }).join('');
+
+    const html = `
+      <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;padding:12px 15px;margin-bottom:12px;line-height:1.9;font-size:14px;">
+        <strong>الطالب:</strong> ${escapeHtml(st.name)} &nbsp;|&nbsp;
+        <strong>الصف والفصل:</strong> ${escapeHtml(getStudentClassLabel(st))} &nbsp;|&nbsp;
+        <strong>الهوية الوطنية:</strong> ${escapeHtml(st.nationalId || '---')} &nbsp;|&nbsp;
+        <strong>جوال ولي الأمر:</strong> ${escapeHtml(st.guardianPhone || '---')}<br>
+        <strong>النقاط الإيجابية:</strong> +${stats.positive} &nbsp;|&nbsp;
+        <strong>النقاط السلبية:</strong> ${stats.negative} &nbsp;|&nbsp;
+        <strong>المجموع الصافي:</strong> ${stats.net} نقطة &nbsp;|&nbsp;
+        <strong>النطاق:</strong> ${escapeHtml(periodLbl)}
+      </div>
+      <table>
+        <thead><tr><th>#</th><th>التاريخ الهجري</th><th>الميلادي</th><th>النوع</th><th>القاعدة / السبب</th><th>النقاط</th><th>المُقيِّم</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>`;
+    showPrintPreview(`التقرير الكامل للطالب — ${st.name}`, html, `تقرير_الطالب_${st.name}`, true);
   };
 
   window.deletePointLog = async function (logId) {
@@ -2122,8 +2314,10 @@
       createdAt: nowIso,
       updatedAt: nowIso
     });
-    saveData();
-    renderPointsTab();
+    saveData(true);
+    refreshAllUI();
+    refreshOpenStudentReportIfActive();
+    if (window.QamahCloud && window.QamahCloud.isCloudReady(appData.center)) triggerCloudSync(false, true);
     showToast('تم حذف الحركة وتحديث رصيد الطالب ✓', 'info');
   };
 
@@ -2985,7 +3179,13 @@
   }
 
   window.triggerCloudSync = async function (showToastMsg, pushMaster) {
-    if (syncInProgress) return null;
+    if (syncInProgress) {
+      if (pushMaster !== false || showToastMsg) {
+        pendingSyncQueued = true;
+        if (pushMaster !== false) pendingSyncMasterFlag = true;
+      }
+      return null;
+    }
     if (!window.QamahCloud || !window.QamahCloud.getConfig(appData.center).configured) {
       if (showToastMsg) showToast('يجب ربط السحابة الخاصة بالمدرسة أولاً من الإعدادات', 'warning');
       return { success: false, message: 'السحابة غير مهيأة' };
@@ -3007,7 +3207,10 @@
         });
         if (beforeFp !== afterFp || showToastMsg) {
           if (isUserTypingNow() && !showToastMsg) pendingUiRefresh = true;
-          else refreshAllUI();
+          else {
+            refreshAllUI();
+            refreshOpenStudentReportIfActive();
+          }
         }
         if (showToastMsg) showToast('تمت المزامنة السحابية بنجاح ✓', 'success');
       } else {
@@ -3021,6 +3224,12 @@
       return { success: false, message: err.message };
     } finally {
       syncInProgress = false;
+      if (pendingSyncQueued) {
+        const doPush = pendingSyncMasterFlag;
+        pendingSyncQueued = false;
+        pendingSyncMasterFlag = false;
+        setTimeout(() => triggerCloudSync(false, doPush), 50);
+      }
     }
   };
 
@@ -3032,7 +3241,7 @@
         if (lockEl && !lockEl.classList.contains('hidden')) return;
         triggerCloudSync(false, false);
       }
-    }, 3000);
+    }, 1500);
   }
 
   // النسخ الاحتياطي وتغيير PIN ومسح البيانات
@@ -3215,7 +3424,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 3 (v3)';
+    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 4 (v4)';
     const sbVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const setStatus = document.getElementById('updater-settings-status');

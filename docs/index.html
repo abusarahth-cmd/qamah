@@ -8,7 +8,37 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="الصعود للقمة">
   <title>الصعود للقمة — تطبيق المدرسة</title>
-  <link rel="manifest" href="manifest.json">
+  <link id="dynamic-manifest-link" rel="manifest" href="manifest.json">
+  <script>
+    (function () {
+      try {
+        var href = window.location.href;
+        var base = new URL('./', href).href;
+        var iconUrl = new URL('icon.png', base).href;
+        var q = new URLSearchParams(window.location.search);
+        var roleHint = q.get('role');
+        var pn = (q.get('pn') || 'الصعود للقمة').trim();
+        var themeCol = roleHint === 'parent' ? '#4c1d95' : '#1e3a8a';
+        var manifestObj = {
+          name: roleHint === 'parent' ? (pn + ' — ولي الأمر') : pn,
+          short_name: pn.slice(0, 18),
+          start_url: href,
+          scope: base,
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: roleHint === 'parent' ? '#2e1065' : '#0f172a',
+          theme_color: themeCol,
+          lang: 'ar',
+          dir: 'rtl',
+          icons: [{ src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }]
+        };
+        var link = document.getElementById('dynamic-manifest-link');
+        if (link) {
+          link.setAttribute('href', 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifestObj)));
+        }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -239,7 +269,7 @@
         إعدادات اتصال السحابة الخاصة بالمدرسة
       </div>
       <div style="margin-top:0.85rem;">
-        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 3 (v3)</span>
+        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 4 (v4)</span>
       </div>
     </div>
   </section>
@@ -267,7 +297,7 @@
 
       <div class="header-meta-strip">
         <span id="m-role-pill" class="role-tag-pill"><i class="fas fa-user"></i> المستخدم</span>
-        <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 3 (v3)</span>
+        <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 4 (v4)</span>
       </div>
 
       <div class="header-controls" id="m-header-controls">
@@ -316,6 +346,6 @@
   </section>
 
   <div id="m-toast"></div>
-  <script src="mobile-app.js?v=3"></script>
+  <script src="mobile-app.js?v=4"></script>
 </body>
 </html>

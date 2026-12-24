@@ -1,8 +1,8 @@
-const CACHE_NAME = 'qamah-pwa-v3';
+const CACHE_NAME = 'qamah-pwa-v4';
 const ASSETS = [
   './',
   './index.html',
-  './mobile-app.js?v=3',
+  './mobile-app.js?v=4',
   './mobile-app.js',
   './manifest.json',
   './icon.png'
@@ -17,7 +17,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== 'qamah-pwa-prefs-v1').map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
      .then(() => self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
      .then((clients) => {
@@ -31,7 +31,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
-  if (req.url.includes('/rest/v1/') || req.url.includes('supabase.co')) return;
+  if (req.url.includes('/rest/v1/') || req.url.includes('supabase.co') || req.url.includes('__qamah_prefs.json')) return;
 
   event.respondWith(
     fetch(req, { cache: 'no-cache' }).then((res) => {
