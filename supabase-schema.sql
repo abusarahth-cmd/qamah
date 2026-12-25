@@ -293,6 +293,17 @@ begin
           and coalesce(v_merged_meta->'clearedAt'->>'all', '') <> ''
         )
       );
+
+    -- تنظيف الحركات الملغاة (REV:) مع أصولها تلقائياً للحفاظ على مساحة السحابة المجانية (500MB)
+    delete from public.qmh_point_logs p
+    where p.center_code = v_code
+      and (
+        coalesce(p.note, '') like 'REV:%'
+        or exists (
+          select 1 from public.qmh_point_logs rv
+          where rv.center_code = v_code and rv.note = 'REV:' || p.id
+        )
+      );
   end if;
 
   -- دمج سجلات نقاط التميز (الأحدث يفوز لدعم التعديل والحذف من المشرف العام)
@@ -626,22 +637,34 @@ declare
   v_code text := upper(trim(coalesce(p_center_code, '')));
   v_allowed_classes text[];
   v_now timestamptz := now();
+  v_riyadh_dow int := extract(dow from (now() at time zone 'Asia/Riyadh'))::int;
+  v_role text;
 begin
   v_login := public.qmh_mobile_login(p_center_code, p_pin);
   if coalesce((v_login->>'ok')::boolean, false) = false then
     return v_login;
   end if;
 
+  v_role := coalesce(v_login->>'role', '');
+
   -- ولي الأمر للاطلاع فقط — لا يُسمح بأي كتابة
-  if coalesce(v_login->>'role', '') = 'parent' then
+  if v_role = 'parent' then
     return v_login;
+  end if;
+
+  -- قيد أيام العمل الرسمية (الأحد إلى الخميس) للمعلمين ومنسوبي المدرسة — يُمنع الإدخال يوم الجمعة (5) والسبت (6)
+  if v_role <> 'admin' and v_riyadh_dow in (5, 6) then
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'إدخال وتعديل النقاط متاح للمعلمين ومنسوبي المدرسة أيام العمل الرسمية (الأحد إلى الخميس) فقط — اليوم إجازة نهاية الأسبوع (الجمعة / السبت).'
+    );
   end if;
 
   select array_agg(c->>'id') into v_allowed_classes
   from jsonb_array_elements(coalesce(v_login->'classes', '[]'::jsonb)) as c;
   v_allowed_classes := coalesce(v_allowed_classes, array[]::text[]);
 
-  -- إدراج/تحديث نقاط التميز للطلاب ضمن الصفوف والفصول المسندة للموظف فقط
+  -- إدراج/تحديث نقاط التميز للطلاب ضمن الصفوف والفصول المسندة للموظف فقط (وفي أيام العمل فقط لغير المشرف العام)
   insert into public.qmh_point_logs (center_code, id, student_id, class_id, log_date, criteria_id, criteria_name, rule_type, points, note, recorded_by, recorded_by_role, created_at, updated_at)
   select v_code, x->>'id', x->>'studentId', s.class_id, coalesce(x->>'date',''),
          coalesce(x->>'criteriaId',''), coalesce(x->>'criteriaName',''),
@@ -652,7 +675,13 @@ begin
          coalesce((x->>'updatedAt')::timestamptz, (x->>'createdAt')::timestamptz, v_now)
   from jsonb_array_elements(coalesce(p_point_logs, '[]'::jsonb)) as x
   join public.qmh_students s on s.center_code = v_code and s.id = (x->>'studentId')
-  where s.class_id = any(v_allowed_classes) and coalesce(x->>'id','') <> ''
+  where s.class_id = any(v_allowed_classes)
+    and coalesce(x->>'id','') <> ''
+    and (
+      v_role = 'admin'
+      or coalesce(x->>'date', '') !~ '^\d{4}-\d{2}-\d{2}$'
+      or extract(dow from (x->>'date')::date)::int not in (5, 6)
+    )
   on conflict (center_code, id) do update set
     criteria_id = excluded.criteria_id,
     criteria_name = excluded.criteria_name,
@@ -666,9 +695,68 @@ begin
 end;
 $$;
 
+-- ============================================================================
+-- دالة 6: فحص بصمة التغيّر الخفيفة (~110 بايت فقط لتوفير أكثر من 95% من باقة 5GB)
+-- ============================================================================
+create or replace function public.qmh_cloud_fingerprint(
+  p_center_code text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_code text := upper(trim(coalesce(p_center_code, '')));
+  v_center_upd timestamptz;
+  v_logs_cnt int := 0;
+  v_logs_upd timestamptz;
+  v_std_cnt int := 0;
+begin
+  select updated_at into v_center_upd from public.qmh_centers where center_code = v_code;
+  if v_center_upd is null then
+    return jsonb_build_object('ok', false);
+  end if;
+
+  select count(*), max(updated_at) into v_logs_cnt, v_logs_upd
+  from public.qmh_point_logs where center_code = v_code;
+
+  select count(*) into v_std_cnt
+  from public.qmh_students where center_code = v_code;
+
+  return jsonb_build_object(
+    'ok', true,
+    'fp', coalesce(v_center_upd::text, '') || '|' || v_std_cnt::text || '|' || v_logs_cnt::text || '|' || coalesce(v_logs_upd::text, ''),
+    'serverTime', now()
+  );
+end;
+$$;
+
+-- ============================================================================
+-- دالة 7: نبضة تنشيط خفيفة للحفاظ على السحابة من التوقف المؤقت (7 أيام خمول)
+-- ============================================================================
+create or replace function public.qmh_cloud_keepalive(
+  p_center_code text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_code text := upper(trim(coalesce(p_center_code, '')));
+  v_exists boolean;
+begin
+  select exists(select 1 from public.qmh_centers where center_code = v_code) into v_exists;
+  return jsonb_build_object('ok', true, 'alive', true, 'found', v_exists, 'serverTime', now());
+end;
+$$;
+
 -- منح صلاحية استدعاء الدوال الآمنة فقط لدور anon
 grant execute on function public.qmh_supervisor_sync(text, text, text, text, jsonb, jsonb, jsonb, jsonb, jsonb, boolean) to anon, authenticated;
 grant execute on function public.qmh_admin_device_login(text, text, text, text) to anon, authenticated;
 grant execute on function public.qmh_remove_device(text, text, text) to anon, authenticated;
 grant execute on function public.qmh_mobile_login(text, text) to anon, authenticated;
 grant execute on function public.qmh_mobile_sync(text, text, jsonb) to anon, authenticated;
+grant execute on function public.qmh_cloud_fingerprint(text) to anon, authenticated;
+grant execute on function public.qmh_cloud_keepalive(text) to anon, authenticated;

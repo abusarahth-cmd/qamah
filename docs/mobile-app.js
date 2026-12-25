@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 6 (v6)';
+  const APP_VERSION_LABEL = 'الإصدار 7 (v7)';
   const SESSION_KEY = 'qamah_mobile_session_v1';
   const SAVED_CREDS_KEY = 'qamah_mobile_saved_creds_v1';
   const PENDING_KEY = 'qamah_mobile_pending_v1';
@@ -187,8 +187,8 @@
       if (on) startParams.set('on', on);
       if (genderHint) startParams.set('g', genderHint);
       const fullStartUrl = startParams.toString() ? `${base}?${startParams.toString()}` : window.location.href;
-      const icon512 = new URL('icon.png?v=6', base).href;
-      const icon180 = new URL('apple-touch-icon.png?v=6', base).href;
+      const icon512 = new URL('icon.png?v=7', base).href;
+      const icon180 = new URL('apple-touch-icon.png?v=7', base).href;
       const title = (pn || 'الصعود للقمة').trim();
       const isParent = roleHint === 'parent';
       const manifestObj = {
@@ -486,6 +486,17 @@
     return Boolean(session && session.role === 'admin');
   }
 
+  function isWeekendDay(isoDateStr) {
+    const d = isoDateStr ? new Date(`${isoDateStr}T12:00:00`) : new Date();
+    if (isNaN(d.getTime())) return false;
+    const dow = d.getDay(); // 5 = الجمعة، 6 = السبت
+    return dow === 5 || dow === 6;
+  }
+
+  function isStaffWeekendBlocked() {
+    return Boolean(session && session.role !== 'admin' && session.role !== 'parent' && isWeekendDay(todayStr()));
+  }
+
   function applyMobileDateRestriction() {
     const dateEl = document.getElementById('m-date-input');
     const prevBtn = document.getElementById('btn-m-date-prev');
@@ -731,8 +742,13 @@
     const rules = session.criteria || [];
     const girls = isGirlsMobile();
     const jtLabel = getMobileJobLabel(session.jobTitle);
+    const weekendLocked = isStaffWeekendBlocked();
 
-    const banner = `
+    const banner = weekendLocked ? `
+      <div style="background:#fef2f2;border:1.5px solid #fca5a5;border-radius:0.85rem;padding:0.75rem 0.9rem;margin-bottom:0.75rem;font-size:0.82rem;color:#991b1b;font-weight:800;line-height:1.65;">
+        <i class="fas fa-calendar-times" style="color:#dc2626;"></i>
+        <strong>إجازة نهاية الأسبوع (الجمعة / السبت):</strong> إدخال وتعديل النقاط متاح ${girls ? 'للمعلمات ومنسوبات المدرسة' : 'للمعلمين ومنسوبي المدرسة'} أيام العمل الرسمية (الأحد إلى الخميس) فقط. يمكنك الاطلاع على الترتيب الحالي حتى بداية دوام يوم الأحد.
+      </div>` : `
       <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:0.85rem;padding:0.65rem 0.85rem;margin-bottom:0.75rem;font-size:0.8rem;color:#1e3a8a;font-weight:700;">
         <i class="fas fa-star" style="color:#d97706;"></i>
         تقييم ${girls ? 'طالبات' : 'طلاب'} اليوم (<strong>${esc(formatHijriDate(date, true))}</strong>) — الصفة: <strong>${esc(jtLabel)}</strong>. تتعدل نقاط ${girls ? 'الطالبة' : 'الطالب'} وشاشة التميز فوراً عند الإضافة أو الخصم.
@@ -768,7 +784,7 @@
           ${todayEntries.map((p) => {
             const v = Number(p.points) || 0;
             const cls = v >= 0 ? 'pos' : 'neg';
-            const canDel = p.recordedBy === session.userName || isMobileAdmin();
+            const canDel = !weekendLocked && (p.recordedBy === session.userName || isMobileAdmin());
             return `<span class="today-tag ${cls}">${esc(p.criteriaName)} (${v >= 0 ? '+' + v : v})${canDel ? ` <button type="button" onclick="mRevokePoint('${esc(p.id)}')" style="border:none;background:transparent;color:inherit;font-weight:900;cursor:pointer;margin-right:3px;">✕</button>` : ''}</span>`;
           }).join('')}
         </div>` : '';
@@ -784,8 +800,8 @@
           </div>
           ${todayHtml}
           <div style="display:flex;gap:6px;align-items:center;">
-            <select id="mrule-${esc(st.id)}" class="m-input" style="flex:1;">${ruleOpts}</select>
-            <button type="button" onclick="mApplyRule('${esc(st.id)}')" style="padding:0.54rem 0.9rem;border-radius:0.65rem;border:none;background:linear-gradient(135deg,#1e3a8a,#1d4ed8);color:#fff;font-weight:800;font-size:0.84rem;cursor:pointer;white-space:nowrap;">اعتماد</button>
+            <select id="mrule-${esc(st.id)}" class="m-input" style="flex:1;${weekendLocked ? 'opacity:0.55;cursor:not-allowed;' : ''}" ${weekendLocked ? 'disabled' : ''}>${ruleOpts}</select>
+            <button type="button" onclick="mApplyRule('${esc(st.id)}')" ${weekendLocked ? 'disabled' : ''} style="padding:0.54rem 0.9rem;border-radius:0.65rem;border:none;background:${weekendLocked ? '#94a3b8' : 'linear-gradient(135deg,#1e3a8a,#1d4ed8)'};color:#fff;font-weight:800;font-size:0.84rem;cursor:${weekendLocked ? 'not-allowed' : 'pointer'};white-space:nowrap;">${weekendLocked ? 'مغلق' : 'اعتماد'}</button>
           </div>
         </div>`;
     }).join('');
@@ -799,7 +815,13 @@
 
   window.mApplyRule = function (stId) {
     if (!session || session.role === 'parent') return;
+    if (isStaffWeekendBlocked()) {
+      return toast('إدخال النقاط متاح أيام العمل (الأحد إلى الخميس) فقط — اليوم إجازة نهاية الأسبوع');
+    }
     const date = getEffectiveMobileDate();
+    if (!isMobileAdmin() && isWeekendDay(date)) {
+      return toast('إدخال النقاط متاح أيام العمل (الأحد إلى الخميس) فقط');
+    }
     const sel = document.getElementById(`mrule-${stId}`);
     const ruleId = sel ? sel.value : '';
     if (!ruleId) return toast('اختر قاعدة تميز (إيجابية أو سلبية) أولاً');
@@ -838,6 +860,10 @@
 
   window.mRevokePoint = function (logId) {
     if (!session || session.role === 'parent') return;
+    if (isStaffWeekendBlocked()) {
+      toast('تعديل أو حذف النقاط متاح أيام العمل (الأحد إلى الخميس) فقط');
+      return;
+    }
     const orig = (session.pointLogs || []).find((p) => p.id === logId);
     if (!orig) return;
     if (!isMobileAdmin() && orig.date !== todayStr()) {
@@ -918,13 +944,43 @@
     else { txt.textContent = 'متزامن ✓'; }
   }
 
+  let mobileFpSupported = true;
+  let lastMobileServerFp = '';
+
+  async function checkMobileCloudChanged() {
+    if (!session || !mobileFpSupported) return true;
+    const cfg = getSavedCloudCfg();
+    if (!cfg.url || !cfg.key) return false;
+    try {
+      const res = await callRpc(cfg.url, cfg.key, 'qmh_cloud_fingerprint', { p_center_code: session.centerCode });
+      if (res && res.ok && res.fp) {
+        if (res.fp === lastMobileServerFp) return false;
+        lastMobileServerFp = String(res.fp);
+        return true;
+      }
+      return true;
+    } catch (err) {
+      const msg = String((err && err.message) || err || '');
+      if (/qmh_cloud_fingerprint|Could not find the function|404/i.test(msg)) {
+        mobileFpSupported = false;
+      }
+      return true;
+    }
+  }
+
   function startMobileAutoSyncLoop() {
     if (mobileSyncInterval) clearInterval(mobileSyncInterval);
-    mobileSyncInterval = setInterval(() => {
-      if (session && navigator.onLine && !isSyncing && document.visibilityState !== 'hidden') {
+    mobileSyncInterval = setInterval(async () => {
+      if (!session || !navigator.onLine || isSyncing || document.visibilityState === 'hidden') return;
+      if (pending.pointLogs.length > 0) {
         syncMobileNow(false);
+        return;
       }
-    }, 1500);
+      // توفير باقة 5GB في السحابة المجانية: لا سحب متكرر في الإجازة للموظف، وفحص بصمة خفيف (~110 بايت) قبل التحميل
+      if (isStaffWeekendBlocked()) return;
+      const changed = await checkMobileCloudChanged();
+      if (changed) syncMobileNow(false);
+    }, 15000);
   }
 
   function isMobileUserInteracting() {

@@ -3332,15 +3332,44 @@
     showToast(`تم ضبط التاريخ الهجري: ${formatHijriDate(todayStr(), true)}`, 'success');
   };
 
+  function compressLogoDataUrl(dataUrl, maxDim, callback) {
+    try {
+      const img = new Image();
+      img.onload = function () {
+        try {
+          const w = img.width || maxDim;
+          const h = img.height || maxDim;
+          const scale = Math.min(1, maxDim / Math.max(w, h));
+          const cw = Math.max(32, Math.round(w * scale));
+          const ch = Math.max(32, Math.round(h * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = cw;
+          canvas.height = ch;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.drawImage(img, 0, 0, cw, ch);
+          const compressed = canvas.toDataURL('image/jpeg', 0.8);
+          callback(compressed && compressed.length < dataUrl.length ? compressed : dataUrl);
+        } catch (e) { callback(dataUrl); }
+      };
+      img.onerror = function () { callback(dataUrl); };
+      img.src = dataUrl;
+    } catch (e) { callback(dataUrl); }
+  }
+
   window.handleCenterLogoUpload = function (ev) {
     const file = ev.target.files && ev.target.files[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (e) => {
-      appData.center.logo = e.target.result;
-      saveData();
-      applyThemeAndHeader();
-      showToast('تم تحديث شعار المدرسة ✓', 'success');
+      compressLogoDataUrl(e.target.result, 180, (compactLogo) => {
+        appData.center.logo = compactLogo;
+        saveData();
+        applyThemeAndHeader();
+        renderCloudHealthPanel();
+        showToast('تم تحديث وضغط شعار المدرسة لحماية مساحة السحابة ✓', 'success');
+      });
     };
     reader.readAsDataURL(file);
   };
@@ -3350,6 +3379,77 @@
     const ic = document.getElementById('cloud-key-eye-icon');
     if (inp.type === 'password') { inp.type = 'text'; ic.className = 'fas fa-eye-slash'; }
     else { inp.type = 'password'; ic.className = 'fas fa-eye'; }
+  };
+
+  window.toggleGateCloudKeyVisibility = function () {
+    const inp = document.getElementById('gate-cloud-key');
+    const ic = document.getElementById('gate-cloud-key-eye');
+    if (!inp || !ic) return;
+    if (inp.type === 'password') { inp.type = 'text'; ic.className = 'fas fa-eye-slash'; }
+    else { inp.type = 'password'; ic.className = 'fas fa-eye'; }
+  };
+
+  function compactLocalPointLogs() {
+    const all = Array.isArray(appData.pointLogs) ? appData.pointLogs : [];
+    const revokedIds = new Set();
+    all.forEach((p) => {
+      if (p && typeof p.note === 'string' && p.note.startsWith('REV:')) {
+        revokedIds.add(p.note.slice(4));
+      }
+    });
+    const before = all.length;
+    const cleaned = all.filter((p) => {
+      if (!p || !p.id) return false;
+      if (typeof p.note === 'string' && p.note.startsWith('REV:')) return false;
+      if (revokedIds.has(p.id)) return false;
+      return true;
+    });
+    appData.pointLogs = cleaned;
+    return before - cleaned.length;
+  }
+
+  function renderCloudHealthPanel() {
+    const el = document.getElementById('cloud-health-stats-text');
+    if (!el || !appData) return;
+    try {
+      const payloadBytes = new Blob([JSON.stringify({
+        c: appData.circles || [],
+        t: appData.teachers || [],
+        s: appData.students || [],
+        p: appData.pointLogs || [],
+        l: (appData.center && appData.center.logo) || ''
+      })]).size;
+      const kb = Math.max(1, Math.round(payloadBytes / 1024));
+      const sizeStr = kb >= 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${kb} KB`;
+      const logoKb = Math.round(((appData.center && appData.center.logo) || '').length / 1024);
+      const totalLogs = (appData.pointLogs || []).length;
+      const deadLogs = (appData.pointLogs || []).filter((p) => p && typeof p.note === 'string' && p.note.startsWith('REV:')).length;
+      const lastPing = localStorage.getItem('qamah_cloud_last_keepalive_v1');
+      const pingTxt = lastPing ? ` • آخر تنشيط: ${new Date(lastPing).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })}` : '';
+      el.textContent = `الحجم التقديري على السحابة: ${sizeStr} من 500MB (${totalLogs} حركة نقاط${deadLogs > 0 ? `، منها ${deadLogs} ملغاة قابلة للتنظيف` : ''} • الشعار: ${logoKb}KB)${pingTxt} — المزامنة الذكية الموفرة لباقة 5GB مفعّلة ✓`;
+    } catch (e) {}
+  }
+
+  window.optimizeAndCompactCloudData = async function () {
+    const removed = compactLocalPointLogs();
+    const finishOptimize = async () => {
+      saveData(true);
+      renderCloudHealthPanel();
+      if (window.QamahCloud && window.QamahCloud.isCloudReady(appData.center) && navigator.onLine) {
+        await triggerCloudSync(false, true);
+        await runCloudKeepAlivePing(true);
+      }
+      renderCloudHealthPanel();
+      showToast(`تم ضغط وتنظيف بيانات السحابة بنجاح ✓${removed > 0 ? ` (تمت إزالة ${removed} سجل ملغى)` : ''}`, 'success');
+    };
+    if (appData.center && appData.center.logo && appData.center.logo.length > 35000) {
+      compressLogoDataUrl(appData.center.logo, 180, (compactLogo) => {
+        appData.center.logo = compactLogo;
+        finishOptimize();
+      });
+    } else {
+      await finishOptimize();
+    }
   };
 
   window.testAndSaveCloudSettings = async function () {
@@ -3429,6 +3529,7 @@
       setBadge.textContent = ready ? 'سحابة خاصة مستقلة ✓' : 'غير مربوطة بعد';
       setBadge.className = `badge ${ready ? 'badge-success' : 'badge-danger'}`;
     }
+    renderCloudHealthPanel();
   }
 
   function isUserTypingNow() {
@@ -3493,15 +3594,57 @@
     }
   };
 
+  let lastServerCloudFp = '';
+  let lastAutoPullMs = 0;
+
+  async function runCloudKeepAlivePing(force) {
+    if (!navigator.onLine || !window.QamahCloud || !window.QamahCloud.isCloudReady(appData.center)) return;
+    try {
+      const last = localStorage.getItem('qamah_cloud_last_keepalive_v1');
+      const lastMs = last ? Date.parse(last) : 0;
+      if (!force && lastMs && (Date.now() - lastMs) < 6 * 60 * 60 * 1000) return;
+      const res = await window.QamahCloud.sendKeepAlivePing(appData.center);
+      if (res && res.ok) {
+        localStorage.setItem('qamah_cloud_last_keepalive_v1', res.serverTime || new Date().toISOString());
+        renderCloudHealthPanel();
+      }
+    } catch (e) {}
+  }
+
   function startAutoSyncLoop() {
     if (syncAutoTimer) clearInterval(syncAutoTimer);
-    syncAutoTimer = setInterval(() => {
-      if (navigator.onLine && appData.center.autoSync && !syncInProgress && window.QamahCloud && window.QamahCloud.isCloudReady(appData.center)) {
-        const lockEl = document.getElementById('lock-screen');
-        if (lockEl && !lockEl.classList.contains('hidden')) return;
-        triggerCloudSync(false, false);
+    runCloudKeepAlivePing(false);
+    syncAutoTimer = setInterval(async () => {
+      if (!navigator.onLine || !appData.center.autoSync || syncInProgress) return;
+      if (!window.QamahCloud || !window.QamahCloud.isCloudReady(appData.center)) return;
+
+      // نبضة تنشيط خفيفة كل 6 ساعات حتى مع بقاء شاشة القفل لإبقاء السحابة نشطة ومنع توقف الـ 7 أيام
+      runCloudKeepAlivePing(false);
+
+      // إيقاف الاستعلام عند إخفاء أو تصغير النافذة للحفاظ على باقة 5GB الشهرية
+      if (document.visibilityState === 'hidden') return;
+      const lockEl = document.getElementById('lock-screen');
+      if (lockEl && !lockEl.classList.contains('hidden')) return;
+
+      const isLiveScreen = Boolean(document.getElementById('tab-excellence-screen') && document.getElementById('tab-excellence-screen').classList.contains('active'));
+      const minGapMs = isLiveScreen ? 5500 : 18000;
+      if (Date.now() - lastAutoPullMs < minGapMs) return;
+      lastAutoPullMs = Date.now();
+
+      // فحص بصمة التغيّر الخفيفة (~110 بايت فقط) — لا يتم تحميل البيانات إلا إذا حدث تغيير فعلي في السحابة!
+      if (typeof window.QamahCloud.checkCloudFingerprint === 'function') {
+        const fpRes = await window.QamahCloud.checkCloudFingerprint(appData.center);
+        if (fpRes && fpRes.supported) {
+          if (fpRes.error) return;
+          if (fpRes.fp && fpRes.fp === lastServerCloudFp) return;
+          lastServerCloudFp = fpRes.fp || '';
+          triggerCloudSync(false, false);
+          return;
+        }
       }
-    }, 1500);
+      // وضع احتياطي متوافق مع النسخ الأقدم من SQL (فاصل موفّر للباقة)
+      triggerCloudSync(false, false);
+    }, 3000);
   }
 
   // النسخ الاحتياطي وتغيير PIN ومسح البيانات
@@ -3725,7 +3868,7 @@
   function renderUpdaterState(st) {
     if (!st) return;
     lastUpdaterState = st;
-    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 6 (v6)';
+    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 7 (v7)';
     const sbVer = document.getElementById('sidebar-app-version');
     const sbBtn = document.getElementById('btn-sidebar-version');
     const sbSpin = document.getElementById('sidebar-update-spin-icon');

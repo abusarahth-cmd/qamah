@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 6)</title>
+    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 7)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -654,7 +654,7 @@
             <div style="text-align:center;">
                 <img src="icon.png" alt="الصعود للقمة" style="width:78px;height:78px;border-radius:18px;border:2px solid #fbbf24;margin-bottom:0.75rem;box-shadow:0 6px 20px rgba(251,191,36,0.35);">
                 <h1 style="font-size:1.6rem;font-weight:900;color:#fff;">مرحباً بك في برنامج الصعود للقمة</h1>
-                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 6</p>
+                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 7</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -802,7 +802,7 @@
         <div class="sidebar-footer">
             <button type="button" id="btn-sidebar-version" class="sidebar-version-btn" onclick="handleSidebarVersionClick()" title="اضغط للتحقق من التحديثات الجديدة الآن">
                 <i id="sidebar-version-icon" class="fas fa-code-branch" style="color:#fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 6 (v6)</span>
+                <span id="sidebar-app-version">الإصدار 7 (v7)</span>
             </button>
             <button type="button" id="btn-sidebar-update-check" onclick="handleSidebarVersionClick()" title="التحقق من وجود تحديثات جديدة" style="background:rgba(255,255,255,0.14);color:#fff;border:1px solid rgba(251,191,36,0.45);border-radius:6px;padding:3px 8px;font-size:0.74rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
                 <i id="sidebar-update-spin-icon" class="fas fa-sync-alt"></i> <span id="sidebar-update-btn-label">تحديث</span>
@@ -1104,7 +1104,7 @@
 
                 <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:0.85rem;padding:0.75rem 1rem;margin-bottom:0.9rem;font-size:0.83rem;color:#1e3a8a;font-weight:700;display:flex;align-items:center;gap:0.65rem;">
                     <i class="fas fa-user-tag fa-lg" style="color:#1d4ed8;"></i>
-                    <div><strong>الإسناد والصفات الوظيفية:</strong> يمكن إسناد أكثر من صف أو فصل لأكثر من معلم أو إداري (معلم، وكيل، موجه، رائد نشاط، مدير). عند دخول الموظف من تطبيق الجوال يتقيد باليوم الحالي فقط (لا يستطيع الرجوع ليوم سابق ولا يوم قادم) وتظهر له قواعد التميز المخصصة لصفته.</div>
+                    <div><strong>الإسناد والصفات الوظيفية:</strong> يمكن إسناد أكثر من صف أو فصل لأكثر من معلم أو إداري (معلم، وكيل، موجه، رائد نشاط، مدير). عند دخول الموظف من تطبيق الجوال يتقيد باليوم الحالي وأيام العمل الرسمية (الأحد إلى الخميس) فقط — لا يستطيع إدخال النقاط يوم الجمعة والسبت ولا الرجوع ليوم سابق أو قادم — وتظهر له قواعد التميز المخصصة لصفته.</div>
                 </div>
 
                 <div class="card">
@@ -1370,12 +1370,28 @@
                         <span><i class="fas fa-cloud" style="color:var(--gold-bright);"></i> السحابة الخاصة الإلزامية بالمدرسة (Supabase المجانية)</span>
                         <span id="settings-cloud-badge" class="badge badge-danger">غير مربوطة بعد</span>
                     </div>
-                    <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:0.85rem;padding:0.8rem 1rem;margin-bottom:1rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;">
+                    <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:0.85rem;padding:0.8rem 1rem;margin-bottom:0.75rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;">
                         <div style="font-size:0.84rem;color:#78350f;font-weight:700;line-height:1.65;flex:1;min-width:250px;">
                             <i class="fas fa-shield-alt" style="color:#d97706;"></i>
                             <strong>إلزامية السحابة الخاصة لكل مدرسة:</strong> لضمان عدم امتلاء السحابة وحفظ خصوصية مدرستكم، يجب على كل مدرسة إنشاء سحابة مجانية خاصة بها على <strong>Supabase</strong> وربطها هنا لتشغيل البرنامج وتطبيق المعلمين وأولياء الأمور وشاشة التميز المباشرة.
                         </div>
-                        <button type="button" class="btn btn-sm btn-primary" onclick="openCloudSetupGuideModal()"><i class="fas fa-book-open"></i> دليل إنشاء السحابة الخاصة خطوة بخطوة + كود SQL</button>
+                        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                            <button type="button" class="btn btn-sm btn-primary" onclick="openCloudSetupGuideModal()"><i class="fas fa-book-open"></i> الشرح المفصل + كود SQL</button>
+                            <button type="button" class="btn btn-sm btn-gold-sm" onclick="printCloudSetupGuide()"><i class="fas fa-print"></i> طباعة الشرح المفصل / PDF</button>
+                        </div>
+                    </div>
+                    <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:0.85rem;padding:0.7rem 0.95rem;margin-bottom:0.85rem;font-size:0.8rem;color:#991b1b;font-weight:700;line-height:1.7;">
+                        <i class="fas fa-exclamation-circle"></i>
+                        <strong>توضيح مهم جداً عن السحابة المجانية:</strong> السحابة التي تنشئها مجاناً على Supabase لها سعة محددة (<strong>500MB للتخزين و 5GB نقل شهري</strong>) وقد تكون معرّضة للامتلاء مع تراكم السنوات أو التوقف المؤقت إذا لم تُستخدم لمدة 7 أيام متواصلة (ويمكن استعادتها بزر Restore). لذلك نوصي دائماً بحفظ نسخ في <strong>الأرشيف المحلي</strong> وتصدير نسخة احتياطية JSON نهاية كل فصل أو سنة وتفريغ السحابة للعام الجديد.
+                    </div>
+                    <!-- لوحة حماية وصحة السحابة من الامتلاء والتوقف -->
+                    <div id="cloud-health-panel" style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:0.85rem;padding:0.75rem 0.95rem;margin-bottom:1rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;">
+                        <div style="font-size:0.81rem;color:#065f46;font-weight:700;line-height:1.65;flex:1;min-width:260px;">
+                            <i class="fas fa-heartbeat" style="color:#059669;"></i>
+                            <strong>حماية السحابة من الامتلاء والتوقف مفعّلة تلقائياً:</strong>
+                            <span id="cloud-health-stats-text">فحص بصمة خفيف موفر لباقة 5GB + ضغط الشعار + تنظيف السجلات الملغاة + نبضة تنشيط تلقائية.</span>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-success" onclick="optimizeAndCompactCloudData()"><i class="fas fa-compress-arrows-alt"></i> ضغط وتنظيف السحابة الآن</button>
                     </div>
 
                     <div class="grid-2" style="margin-bottom:0;">
@@ -1528,9 +1544,9 @@
                     <div class="card" style="border-right:4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color:#0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 6 (v6)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 7 (v7)</span>
                         </div>
-                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 6 (v6)</div>
+                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 7 (v7)</div>
                         <div id="updater-settings-progress-wrap" style="display:none;margin-bottom:0.8rem;">
                             <div style="display:flex;justify-content:space-between;font-size:0.8rem;font-weight:700;color:#0369a1;margin-bottom:0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -1591,7 +1607,7 @@
                             <li style="margin-bottom:0.5rem;"><strong>استيراد الطلاب من نظام نور:</strong> من تبويب «بيانات الطلاب» اضغط <em>استيراد ملف إكسل من نور</em> لجلب (اسم الطالب، الهوية الوطنية، الصف، الفصل، جوال ولي الأمر) تلقائياً وتوليد رمز دخول لولي الأمر مع دمج الإخوة بنفس رقم الجوال تلقائياً.</li>
                             <li style="margin-bottom:0.5rem;"><strong>إضافة أو استيراد المعلمين ومنسوبي المدرسة:</strong> من تبويب «المعلمون والمنسوبون» أضف أو استورد الموظفين، وحدد الصفة الوظيفية لكل منهم (معلم، وكيل، موجه، رائد نشاط، مدير)، وأسند لهم صفاً أو عدة صفوف وفصول (يمكن إسناد نفس الفصل لأكثر من معلم)، ثم أرسل التطبيق لهم عبر الواتساب.</li>
                             <li style="margin-bottom:0.5rem;"><strong>ضبط قواعد التميز الإيجابية والسلبية:</strong> من تبويب «قواعد التميز» حدّد مسميات النقاط الإيجابية (+) والنقاط السلبية (-) وقيمتها، واختر صلاحية الظهور لكل قاعدة: <em>للجميع</em> أو <em>للإدارة والتوجيه فقط (وكيل، موجه، رائد نشاط، مدير)</em>.</li>
-                            <li style="margin-bottom:0.5rem;"><strong>التقييم اليومي والمتابعة:</strong> يقيّم المعلمون والإداريون الطلاب لليوم الحالي فقط عبر تطبيق الجوال (بدون الرجوع ليوم سابق أو قادم)، وتنعكس النقاط الإيجابية والسلبية فوراً على مجموع الطالب. أما المشرف العام فيملك صلاحية كاملة من تبويب «نقاط التميز» للاطلاع والتعديل والرجوع لأيام سابقة أو قادمة.</li>
+                            <li style="margin-bottom:0.5rem;"><strong>التقييم اليومي والمتابعة:</strong> يقيّم المعلمون والإداريون الطلاب لليوم الحالي فقط خلال أيام العمل الرسمية (الأحد إلى الخميس — ويُمنع الإدخال يوم الجمعة والسبت) عبر تطبيق الجوال، وتنعكس النقاط الإيجابية والسلبية فوراً على مجموع الطالب. أما المشرف العام فيملك صلاحية كاملة من تبويب «نقاط التميز» للاطلاع والتعديل والرجوع لأيام سابقة أو قادمة.</li>
                             <li style="margin-bottom:0.5rem;"><strong>عرض شاشة التميز على شاشات المدرسة:</strong> افتح تبويب «شاشة التميز» واضغط <em>عرض على كامل الشاشة</em> لتعرض أوائل 20 طالباً بتحديث مباشر فوري كل 3 ثوانٍ مع إمكانية التصغير والعودة للقوائم بأي وقت.</li>
                             <li><strong>العمل من أكثر من جهاز للمشرف العام (حتى 3 أجهزة):</strong> يمكن تحميل البرنامج على جهاز ثانٍ أو ثالث واختيار <em>جهاز إضافي</em> في شاشة الدخول وإدخال رمز المدرسة والرقم السري وبيانات السحابة الخاصة لتنتقل كافة البيانات والتفعيل تلقائياً.</li>
                         </ol>
@@ -1707,41 +1723,53 @@
     <!-- بوابة إجبار السحابة الخاصة بالمدرسة قبل بدء العمل          -->
     <!-- ========================================================== -->
     <div id="mandatory-cloud-gate">
-        <div class="modal-box" style="max-width:680px;border:2px solid #fbbf24;">
+        <div class="modal-box" style="max-width:740px;width:95vw;border:2px solid #fbbf24;">
             <div class="modal-header" style="background:linear-gradient(135deg,#09122c,#1e3a8a);">
-                <h3><i class="fas fa-cloud" style="color:#fbbf24;"></i> خطوة إلزامية: ربط السحابة الخاصة بالمدرسة</h3>
+                <h3><i class="fas fa-cloud" style="color:#fbbf24;"></i> خطوة إلزامية: ربط السحابة الخاصة المجانية بمدرستك (Supabase)</h3>
             </div>
-            <div class="modal-body">
-                <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:0.85rem;padding:0.9rem 1rem;margin-bottom:1rem;font-size:0.87rem;color:#78350f;line-height:1.75;font-weight:700;">
-                    <i class="fas fa-exclamation-triangle" style="color:#d97706;"></i>
-                    لكي يعمل برنامج <strong>الصعود للقمة</strong> وتطبيق المعلمين وأولياء الأمور وشاشة التميز المباشرة، <strong>يلزم إنشاء وربط سحابة Supabase مجانية خاصة بمدرستكم</strong> (500MB مجانية لمرة واحدة)؛ وذلك لخصوصية بيانات المدرسة وضمان عدم امتلاء السحابة.
+            <div class="modal-body" style="line-height:1.8;font-size:0.87rem;">
+                <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.85rem;padding:0.9rem 1.05rem;margin-bottom:0.9rem;color:#1e3a8a;font-weight:700;">
+                    <i class="fas fa-shield-alt" style="color:#1d4ed8;"></i>
+                    حرصاً على استمرارية عمل برنامج <strong>الصعود للقمة</strong> وحماية بيانات مدرستكم المتراكمة من الامتلاء أو التوقف، تعمل كل مدرسة على <strong>سحابتها الخاصة المجانية في Supabase</strong> (تستغرق 5 دقائق فقط لمرة واحدة).
                 </div>
 
-                <div style="display:flex;gap:0.55rem;flex-wrap:wrap;margin-bottom:1rem;">
-                    <button type="button" class="btn btn-gold-sm" style="flex:1;" onclick="openCloudSetupGuideModal()">
-                        <i class="fas fa-book-open"></i> عرض الشرح المفصل لإنشاء السحابة + نسخ كود SQL
-                    </button>
-                    <button type="button" class="btn btn-outline" onclick="openTabFromCloudGate('subscription')">
-                        <i class="fas fa-crown" style="color:#d97706;"></i> الاشتراك والتفعيل
-                    </button>
+                <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.95rem;">
+                    <button type="button" class="btn btn-sm btn-primary" onclick="openCloudSetupGuideModal()"><i class="fas fa-book-open"></i> الشرح المفصل خطوة بخطوة (أين أجد الرابط والمفتاح؟)</button>
+                    <button type="button" class="btn btn-sm btn-gold-sm" onclick="printCloudSetupGuide()"><i class="fas fa-print"></i> طباعة الشرح المفصل / PDF</button>
+                    <button type="button" class="btn btn-sm btn-outline" onclick="copyCloudSchemaSql()"><i class="fas fa-copy"></i> نسخ كود التأسيس (SQL)</button>
+                    <button type="button" class="btn btn-sm btn-outline" onclick="window.electronAPI && window.electronAPI.openExternal ? window.electronAPI.openExternal('https://supabase.com/dashboard') : window.open('https://supabase.com/dashboard','_blank')"><i class="fas fa-external-link-alt"></i> فتح موقع Supabase</button>
+                    <button type="button" class="btn btn-sm btn-outline" onclick="openTabFromCloudGate('subscription')"><i class="fas fa-crown" style="color:#d97706;"></i> الاشتراك والتفعيل</button>
                 </div>
 
-                <div class="form-group" style="margin-bottom:0.75rem;">
-                    <label>رابط السحابة الخاصة بالمدرسة (Supabase Project URL) *:</label>
-                    <input type="text" id="gate-cloud-url" class="form-control" dir="ltr" placeholder="https://xxxxxxxx.supabase.co">
-                </div>
-                <div class="form-group" style="margin-bottom:0.85rem;">
-                    <label>مفتاح السحابة الخاصة (Supabase Anon Public Key) *:</label>
-                    <input type="password" id="gate-cloud-key" class="form-control" dir="ltr" placeholder="eyJhbGciOi...">
+                <div style="background:#f8fafc;border:1.5px solid var(--border);border-radius:0.9rem;padding:0.95rem 1.05rem;margin-bottom:0.9rem;">
+                    <div class="form-group" style="margin-bottom:0.75rem;">
+                        <label style="font-weight:900;color:#1e3a8a;">1. رابط السحابة الخاصة (Supabase Project URL) *</label>
+                        <input type="text" id="gate-cloud-url" class="form-control" dir="ltr" placeholder="https://xxxxxxxxxxxx.supabase.co">
+                        <small style="display:block;font-size:0.75rem;color:#475569;margin-top:3px;font-weight:600;">تجده في Supabase داخل: <strong>Project Settings (أيقونة الترس) ← Data API (أو API) ← Project URL</strong></small>
+                    </div>
+                    <div class="form-group" style="margin-bottom:0.35rem;">
+                        <label style="font-weight:900;color:#1e3a8a;">2. مفتاح السحابة الخاصة (Supabase Anon Public Key) *</label>
+                        <div style="display:flex;gap:6px;">
+                            <input type="password" id="gate-cloud-key" class="form-control" style="flex:1;" dir="ltr" placeholder="eyJhbGciOiJIUzI1NiIs...">
+                            <button type="button" class="btn btn-sm btn-outline" onclick="toggleGateCloudKeyVisibility()" title="إظهار / إخفاء"><i class="fas fa-eye" id="gate-cloud-key-eye"></i></button>
+                        </div>
+                        <small style="display:block;font-size:0.75rem;color:#475569;margin-top:3px;font-weight:600;">تجده في Supabase داخل: <strong>Project Settings ← API Keys (أو API) ← anon public</strong> (لا تنسخ service_role)</small>
+                    </div>
                 </div>
 
-                <div id="gate-cloud-feedback" style="display:none;margin-bottom:0.8rem;padding:0.65rem 0.9rem;border-radius:0.7rem;font-size:0.84rem;font-weight:700;"></div>
+                <div id="gate-cloud-feedback" style="display:none;margin-bottom:0.85rem;padding:0.65rem 0.9rem;border-radius:0.7rem;font-size:0.84rem;font-weight:800;"></div>
+
+                <div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:0.85rem;padding:0.75rem 0.95rem;margin-bottom:0.9rem;color:#991b1b;font-size:0.8rem;font-weight:700;line-height:1.7;">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <strong>توضيح مهم جداً عن السحابة المجانية:</strong>
+                    السحابة التي تنشئها مجاناً على Supabase لها سعة محددة (<strong>500MB للتخزين و 5GB نقل شهري</strong>) وقد تكون معرّضة للامتلاء مع تراكم السنوات أو التوقف المؤقت إذا لم تُستخدم لمدة 7 أيام متواصلة (ويمكن استعادتها بزر Restore). لذلك نوصي دائماً بحفظ نسخ في <strong>الأرشيف المحلي</strong> وتصدير نسخة احتياطية JSON نهاية كل فصل أو سنة وتفريغ السحابة للعام الجديد.
+                </div>
 
                 <button type="button" id="btn-gate-save-cloud" class="btn btn-primary" style="width:100%;padding:0.8rem;font-size:0.98rem;" onclick="saveMandatoryCloudFromGate()">
-                    <i class="fas fa-plug"></i> اختبار الاتصال وتفعيل السحابة الخاصة وبدء العمل
+                    <i class="fas fa-check-circle"></i> اختبار وتفعيل السحابة الخاصة والدخول للبرنامج
                 </button>
 
-                <hr style="border:none;border-top:1px dashed #cbd5e1;margin:1rem 0;">
+                <hr style="border:none;border-top:1px dashed #cbd5e1;margin:0.95rem 0;">
                 <div style="text-align:center;">
                     <p style="font-size:0.82rem;color:var(--text-muted);font-weight:700;margin-bottom:0.45rem;">هل سبق أن ربطت سحابة المدرسة على جهاز كمبيوتر آخر وتريد فتح نفس المدرسة على هذا الجهاز؟</p>
                     <button type="button" class="btn btn-sm btn-outline" onclick="switchToMultiDeviceLoginFromGate()"><i class="fas fa-laptop-house"></i> الدخول كجهاز إضافي للمشرف العام برمز المدرسة</button>
@@ -2042,35 +2070,95 @@
         </div>
     </div>
 
-    <!-- نافذة دليل إنشاء السحابة الخاصة بالمدرسة (Supabase) -->
+    <!-- نافذة دليل إنشاء السحابة الخاصة بالمدرسة (Supabase) — تفصيل كامل وقابل للطباعة -->
     <div id="modal-cloud-guide" class="modal-backdrop" style="z-index:9600;">
-        <div class="modal-box" style="max-width:780px;">
+        <div class="modal-box" style="max-width:820px;width:95vw;">
             <div class="modal-header" style="background:linear-gradient(135deg,#0f172a,#1d4ed8);">
-                <h3><i class="fas fa-cloud" style="color:#fbbf24;"></i> دليل إنشاء السحابة الخاصة المجانية لمدرستك (Supabase)</h3>
+                <h3><i class="fas fa-cloud" style="color:#fbbf24;"></i> الدليل المفصل لإنشاء حساب وسحابة خاصة مجانية لمدرستك (Supabase)</h3>
                 <button type="button" class="modal-close" onclick="closeModal('modal-cloud-guide')">✕</button>
             </div>
-            <div class="modal-body" style="line-height:1.85;font-size:0.88rem;">
+            <div class="modal-body" style="line-height:1.9;font-size:0.87rem;">
                 <div id="cloud-guide-printable-content">
                     <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.85rem;padding:0.9rem 1.05rem;margin-bottom:0.95rem;color:#1e3a8a;font-weight:700;">
-                        تتم الطريقة في <strong>5 خطوات سهلة ومجانية تماماً</strong> (تستغرق حوالي 5 دقائق لمرة واحدة فقط)، وتمنح مدرستكم سحابة خاصة مستقلة بسعة <strong>500MB مجانية</strong> تكفي لآلاف الطلاب لسنوات طويلة.
+                        لضمان استقرار عمل برنامج <strong>الصعود للقمة</strong> وعدم تزاحم المدارس على سحابة واحدة، تقوم كل مدرسة بإنشاء <strong>سحابة خاصة مجانية مستقلة على منصة Supabase</strong> في 6 خطوات واضحة (تستغرق نحو 5 دقائق لمرة واحدة فقط).
                     </div>
+
+                    <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:0.85rem;padding:0.8rem 1rem;margin-bottom:0.95rem;color:#78350f;">
+                        <h4 style="font-size:0.92rem;font-weight:900;color:#92400e;margin-bottom:0.3rem;"><i class="fas fa-lock" style="color:#d97706;"></i> تنبيه مهم عن خانة «رابط تطبيق الجوال (PWA)»</h4>
+                        <p style="font-weight:700;font-size:0.83rem;margin:0;">
+                            خانة رابط تطبيق الجوال (<strong dir="ltr">https://abusarahth-cmd.github.io/qamah/</strong>) <strong>ثابتة ومقفلة ولا تُغيّر أبداً</strong>؛ لأن تطبيق الجوال يقرأ تلقائياً رابط ومفتاح سحابتكم الخاصة من الرابط أو الباركود الذي يرسله المشرف للمعلمين والمنسوبين وأولياء الأمور.
+                        </p>
+                    </div>
+
+                    <h4 style="font-size:0.95rem;font-weight:900;color:var(--secondary);margin-bottom:0.5rem;"><i class="fas fa-list-ol" style="color:var(--primary);"></i> الخطوات التفصيلية من البداية حتى التفعيل:</h4>
                     <ol style="padding-right:1.35rem;margin-bottom:1rem;font-weight:600;color:#1f2937;">
-                        <li style="margin-bottom:0.5rem;"><strong>إنشاء حساب مجاني على Supabase:</strong> ادخل إلى <strong dir="ltr">https://supabase.com</strong> واضغط <strong>Start your project</strong> وسجّل بالبريد الإلكتروني أو حساب GitHub.</li>
-                        <li style="margin-bottom:0.5rem;"><strong>إنشاء مشروع خاص بالمدرسة:</strong> اضغط <strong>New Project</strong> واكتب اسم المدرسة (مثلاً: <code dir="ltr">qamah-school</code>) وكلمة مرور لقاعدة البيانات واختر أقرب خادم (Region) ثم <strong>Create new project</strong> وانتظر دقيقة حتى يجهز.</li>
-                        <li style="margin-bottom:0.5rem;"><strong>تأسيس جداول ودوال الصعود للقمة (مرة واحدة):</strong> اضغط زر <strong>«نسخ كود التأسيس (SQL) بالكامل»</strong> بالأسفل، ثم في موقع Supabase افتح <strong>SQL Editor</strong> ← <strong>New query</strong> ← الصق الكود ← اضغط <strong>Run</strong> حتى تظهر <strong>Success</strong>.</li>
-                        <li style="margin-bottom:0.5rem;"><strong>نسخ رابط ومفتاح السحابة الخاصة:</strong> من القائمة اليسرى افتح <strong>Project Settings</strong> ← <strong>API</strong> (أو <strong>Data API</strong> و <strong>API Keys</strong>) وانسخ <strong>Project URL</strong> ومفتاح <strong>anon public</strong>.</li>
-                        <li><strong>الربط والتفعيل في البرنامج:</strong> الصق رابط ومفتاح السحابة الخاصة في برنامج الصعود للقمة واضغط <strong>«اختبار وحفظ السحابة الخاصة»</strong> ليعمل البرنامج وتطبيق الجوال وشاشة التميز فوراً على سحابة مدرستكم!</li>
+                        <li style="margin-bottom:0.65rem;">
+                            <strong>الخطوة الأولى — إنشاء حساب مجاني على Supabase:</strong><br>
+                            • افتح المتصفح وادخل إلى موقع: <strong dir="ltr">https://supabase.com</strong><br>
+                            • اضغط زر <strong>Start your project</strong> ثم اختر <strong>Sign Up</strong> (التسجيل بالبريد الإلكتروني وكلمة مرور، أو عبر حساب GitHub).<br>
+                            • إذا سجلت بالبريد الإلكتروني، افتح بريدك واضغط رابط التفعيل (Confirm your email) لتفعيل الحساب والدخول للوحة التحكم.
+                        </li>
+                        <li style="margin-bottom:0.65rem;">
+                            <strong>الخطوة الثانية — إنشاء مشروع السحابة الخاصة (New Project):</strong><br>
+                            • داخل لوحة التحكم اضغط زر <strong>New Project</strong> (وإذا طُلب منك إنشاء Organization اختر أي اسم مثل اسم المدرسة واختر الخطة المجانية <strong>Free - $0/month</strong>).<br>
+                            • في خانة <strong>Project Name</strong> اكتب اسم مشروع مدرستك بالإنجليزية (مثال: <code dir="ltr">qamah-school</code>).<br>
+                            • في خانة <strong>Database Password</strong> اكتب كلمة مرور قوية واحفظها في مكان آمن.<br>
+                            • في خانة <strong>Region</strong> اختر أقرب خادم (مثل الشرق الأوسط أو أوروبا).<br>
+                            • اضغط <strong>Create new project</strong> وانتظر قرابة دقيقة إلى دقيقتين حتى يصبح المشروع جاهزاً.
+                        </li>
+                        <li style="margin-bottom:0.65rem;">
+                            <strong>الخطوة الثالثة — تأسيس جداول ودوال برنامج الصعود للقمة (مرة واحدة فقط):</strong><br>
+                            • من برنامج الصعود للقمة اضغط زر <strong>«نسخ كود التأسيس (SQL) بالكامل»</strong> بالأسفل.<br>
+                            • في موقع Supabase من القائمة اليسرى اضغط على <strong>SQL Editor</strong> (أيقونة نافذة الأوامر) ← ثم اضغط <strong>+ New query</strong>.<br>
+                            • الصق الكود كاملاً في الصفحة الفارغة (<code>Ctrl + V</code>) ثم اضغط زر <strong>Run</strong> الأخضر أسفل اليمين.<br>
+                            • تأكد من ظهور رسالة النجاح <strong>Success. No rows returned</strong> (وبذلك تكون الجداول والدوال الآمنة قد تأسست بنجاح).
+                        </li>
+                        <li style="margin-bottom:0.65rem;">
+                            <strong>الخطوة الرابعة — أين تجد «رابط السحابة الخاصة (Supabase Project URL)» بالتفصيل؟</strong><br>
+                            • من القائمة اليسرى في مشروعك داخل Supabase انزل إلى الأسفل واضغط على أيقونة الترس <strong>Project Settings</strong> (إعدادات المشروع).<br>
+                            • من القائمة الفرعية اختر <strong>Data API</strong> (وفي الواجهات الأقدم يكون اسمها <strong>API</strong>).<br>
+                            • في أعلى الصفحة تحت عنوان <strong>Project URL</strong> ستجد رابط مشروعك بهذا الشكل:<br>
+                            <code dir="ltr" style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-weight:800;">https://abcdefghijklmno.supabase.co</code><br>
+                            • اضغط زر <strong>Copy</strong> بجانب الرابط ثم الصقه في خانة <strong>«رابط السحابة الخاصة (Supabase Project URL)»</strong> داخل برنامج الصعود للقمة.
+                        </li>
+                        <li style="margin-bottom:0.65rem;">
+                            <strong>الخطوة الخامسة — أين تجد «مفتاح السحابة الخاصة (Supabase Anon Public Key)» بالتفصيل؟</strong><br>
+                            • من نفس قائمة <strong>Project Settings</strong> (أيقونة الترس أسفل اليسار) اضغط على <strong>API Keys</strong> (أو <strong>API</strong> في الواجهات الأقدم).<br>
+                            • ابحث عن قسم <strong>Legacy anon, service_role API keys</strong> أو <strong>Project API keys</strong>.<br>
+                            • انسخ المفتاح المكتوب بجانبه <strong>anon</strong> و <strong>public</strong> (يكون نصاً طويلاً يبدأ عادةً بـ <code dir="ltr">eyJhbGciOiJIUzI1NiIs...</code> — أو مفتاح <strong>Publishable key</strong> الذي يبدأ بـ <code dir="ltr">sb_publishable_...</code>).<br>
+                            • <strong style="color:#dc2626;">تحذير مهم:</strong> <strong>لا تنسخ أبداً</strong> مفتاح <code>service_role</code> أو <code>secret</code>؛ انسخ فقط مفتاح <strong>anon public</strong>!<br>
+                            • الصقه في خانة <strong>«مفتاح السحابة الخاصة (Supabase Anon Public Key)»</strong> داخل برنامج الصعود للقمة.
+                        </li>
+                        <li>
+                            <strong>الخطوة السادسة — الاختبار والحفظ وتشغيل روابط الجوال:</strong><br>
+                            • اضغط زر <strong>«اختبار وتفعيل السحابة الخاصة»</strong>؛ سيتحقق البرنامج تلقائياً من صحة الرابط والمفتاح ومن تنفيذ كود SQL ويحفظ إعداداتكم ويرفع البيانات لسحابتكم الخاصة.<br>
+                            • بعد التفعيل، أي رابط واتساب أو باركود (QR) ترسله للمعلمين ومنسوبي المدرسة أو أولياء الأمور سيحمل تلقائياً بيانات سحابتكم الخاصة.
+                        </li>
                     </ol>
+
+                    <div style="background:#fef2f2;border:1.5px solid #fca5a5;border-radius:0.85rem;padding:0.9rem 1.05rem;margin-bottom:0.95rem;color:#7f1d1d;">
+                        <h4 style="font-size:0.92rem;font-weight:900;color:#991b1b;margin-bottom:0.4rem;"><i class="fas fa-exclamation-triangle" style="color:#dc2626;"></i> توضيح مهم جداً عن السحابة المجانية (الامتلاء والتوقف المؤقت):</h4>
+                        <p style="font-size:0.83rem;font-weight:700;margin-bottom:0.45rem;">
+                            السحابة التي تنشئها مجاناً على Supabase لها سعة محددة (<strong>500MB للتخزين و 5GB نقل شهري</strong>) وقد تكون معرّضة للامتلاء مع تراكم السنوات أو التوقف المؤقت إذا لم تُستخدم لمدة 7 أيام متواصلة (ويمكن استعادتها بزر Restore). لذلك نوصي دائماً بحفظ نسخ في <strong>الأرشيف المحلي</strong> وتصدير نسخة احتياطية JSON نهاية كل فصل أو سنة وتفريغ السحابة للعام الجديد.
+                        </p>
+                        <ul style="padding-right:1.25rem;font-size:0.82rem;font-weight:700;line-height:1.85;margin:0;">
+                            <li style="margin-bottom:0.3rem;"><strong>حماية مدمجة ضد استنزاف الباقة (5GB):</strong> يعتمد البرنامج على فحص بصمة فائق الخفة (~110 بايت) بحيث لا يُحمّل البيانات إلا عند حدوث تغيير فعلي، مع ضغط شعار المدرسة تلقائياً وتنظيف الحركات الملغاة؛ مما يقلل استهلاك الباقة بأكثر من <strong>95%</strong>.</li>
+                            <li style="margin-bottom:0.3rem;"><strong>التوقف المؤقت عند الخمول (7 أيام):</strong> يرسل البرنامج تلقائياً نبضة تنشيط خفيفة عند فتحه لإبقاء السحابة نشطة، وفي حال الإجازات الطويلة (أكثر من 7 أيام دون فتح البرنامج أو الجوال) يمكن استعادة المشروع خلال دقيقة بالضغط على زر <strong>Restore Project</strong> داخل حسابك في Supabase دون فقدان أي بيانات.</li>
+                            <li style="margin-bottom:0.3rem;"><strong>تراكم السنوات والامتلاء (500MB):</strong> احفظ بيانات كل فصل أو سنة في <strong>تبويب «الأرشيف»</strong> (يُحفظ على الكمبيوتر فقط ولا يأخذ من السحابة) وصدّر نسخة احتياطية JSON، ثم استخدم زر <strong>«مسح جميع البيانات وتهيئة البرنامج»</strong> من الإعدادات للبدء بسحابة فارغة للعام الجديد.</li>
+                            <li><strong>الترقية الاختيارية مستقبلاً:</strong> إذا كبرت المدرسة وأصبح فيها أعداد ضخمة جداً وتحتاجون عملاً مستمراً بدون توقف خمول وبمساحة أكبر، يمكنكم ترقية نفس حسابكم في Supabase إلى الخطة المدفوعة (Pro) دون فقدان أي بيانات أو تغيير الروابط.</li>
+                        </ul>
+                    </div>
                 </div>
                 <div style="display:flex;gap:0.55rem;flex-wrap:wrap;margin-bottom:0.65rem;">
                     <button type="button" class="btn btn-primary" onclick="copyCloudSchemaSql()"><i class="fas fa-copy"></i> نسخ كود التأسيس (SQL) بالكامل</button>
-                    <button type="button" class="btn btn-gold-sm" onclick="printCloudSetupGuide()"><i class="fas fa-print"></i> طباعة الشرح / PDF</button>
+                    <button type="button" class="btn btn-gold-sm" onclick="printCloudSetupGuide()"><i class="fas fa-print"></i> طباعة الشرح المفصل / حفظ PDF</button>
                     <button type="button" class="btn btn-outline" onclick="downloadCloudSchemaSql()"><i class="fas fa-download"></i> تحميل ملف SQL</button>
                     <button type="button" class="btn btn-sm btn-outline" onclick="window.electronAPI && window.electronAPI.openExternal ? window.electronAPI.openExternal('https://supabase.com/dashboard') : window.open('https://supabase.com/dashboard','_blank')"><i class="fas fa-external-link-alt"></i> فتح موقع Supabase</button>
                 </div>
                 <textarea id="cloud-schema-sql-box" class="form-control" rows="6" dir="ltr" readonly style="font-family:monospace;font-size:0.76rem;background:#0f172a;color:#e2e8f0;padding:0.75rem;"></textarea>
             </div>
             <div class="modal-footer">
+                <button type="button" class="btn btn-gold-sm" onclick="printCloudSetupGuide()"><i class="fas fa-print"></i> طباعة الشرح المفصل</button>
                 <button type="button" class="btn btn-primary" onclick="closeModal('modal-cloud-guide')">إغلاق</button>
             </div>
         </div>
