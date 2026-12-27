@@ -211,19 +211,155 @@
     }
   }
 
+  function toBase64Url(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function fromBase64Url(b64) {
+    const clean = String(b64 || '').replace(/-/g, '+').replace(/_/g, '/');
+    const pad = clean.length % 4 ? '='.repeat(4 - (clean.length % 4)) : '';
+    const bin = atob(clean + pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function encodeJoinBundle(info) {
+    const url = normalizeBaseUrl(info && info.cloudUrl);
+    const m = url.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co$/i);
+    const compact = {
+      c: String((info && info.centerCode) || '').trim().toUpperCase(),
+      k: String((info && info.cloudAnonKey) || '').trim(),
+      t: String((info && info.ticket) || '').trim().toUpperCase()
+    };
+    if (m) compact.r = m[1];
+    else compact.u = url;
+    return 'QMH1-' + toBase64Url(JSON.stringify(compact));
+  }
+
+  function decodeJoinBundle(rawInput) {
+    const txt = String(rawInput || '').trim();
+    const match = txt.match(/QMH1-([A-Za-z0-9_-]+)/);
+    if (!match) return null;
+    try {
+      const obj = JSON.parse(fromBase64Url(match[1]));
+      if (!obj || !obj.c || !obj.k || !obj.t) return null;
+      const cloudUrl = obj.r ? `https://${obj.r}.supabase.co` : normalizeBaseUrl(obj.u);
+      if (!cloudUrl) return null;
+      return {
+        centerCode: String(obj.c).trim().toUpperCase(),
+        cloudUrl,
+        cloudAnonKey: String(obj.k).trim(),
+        ticket: String(obj.t).trim().toUpperCase()
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function isPrimaryDevice(center) {
+    const dev = getDeviceMeta();
+    const myId = String(dev.deviceId || '').toUpperCase();
+    if (!myId || !center) return true;
+    const prim = String(center.primaryDeviceId || '').toUpperCase();
+    if (prim) return prim === myId;
+    const devs = Array.isArray(center.authorizedDevices) ? center.authorizedDevices : [];
+    if (devs.length === 0) return true;
+    const firstPrim = devs.find((d) => d && d.isPrimary) || devs[0];
+    return !firstPrim || String(firstPrim.deviceId || '').toUpperCase() === myId;
+  }
+
+  async function createBranchJoinCode(center, branchLabel) {
+    const cfg = getConfig(center);
+    if (!cfg.configured) return { success: false, message: 'السحابة الخاصة غير مهيأة بعد.' };
+    const dev = getDeviceMeta();
+    try {
+      const res = await callRpc(cfg, 'qmh_create_join_code', {
+        p_center_code: center.centerCode,
+        p_sync_secret: center.syncSecret,
+        p_requester_device_id: dev.deviceId,
+        p_branch_label: String(branchLabel || '').trim() || 'مشرف فرعي'
+      });
+      if (!res || res.ok === false) {
+        return { success: false, message: (res && res.error) || 'تعذر إنشاء كود الربط.' };
+      }
+      const joinCode = encodeJoinBundle({
+        centerCode: center.centerCode,
+        cloudUrl: cfg.url,
+        cloudAnonKey: cfg.anonKey,
+        ticket: res.ticket
+      });
+      return {
+        success: true,
+        joinCode,
+        ticket: res.ticket,
+        label: res.label || 'مشرف فرعي',
+        expiresAt: res.expiresAt,
+        primaryDeviceId: res.primaryDeviceId || dev.deviceId
+      };
+    } catch (err) {
+      const msg = String((err && err.message) || err || '');
+      if (/qmh_create_join_code|Could not find the function|404/i.test(msg)) {
+        return { success: false, message: 'يرجى تحديث كود SQL في Supabase (من زر الشرح المفصل + كود SQL في الإعدادات) لتفعيل نظام أكواد الربط السريع للأجهزة الفرعية.' };
+      }
+      return { success: false, message: 'تعذر إنشاء كود الربط: ' + msg };
+    }
+  }
+
+  async function joinWithBranchCode(rawCode, customDeviceName) {
+    const decoded = decodeJoinBundle(rawCode);
+    if (!decoded) {
+      return { success: false, message: 'كود الربط غير صحيح! تأكد من نسخ الكود الكامل الذي يبدأ بـ QMH1- من جهاز المشرف الأساسي.' };
+    }
+    const cfg = getConfig({ cloudUrl: decoded.cloudUrl, cloudAnonKey: decoded.cloudAnonKey });
+    if (!cfg.configured) {
+      return { success: false, message: 'بيانات السحابة داخل كود الربط غير صالحة.' };
+    }
+    const dev = getDeviceMeta();
+    const finalName = String(customDeviceName || '').trim() || dev.deviceName;
+    try {
+      const res = await callRpc(cfg, 'qmh_join_with_code', {
+        p_center_code: decoded.centerCode,
+        p_join_ticket: decoded.ticket,
+        p_device_id: dev.deviceId,
+        p_device_name: finalName
+      });
+      if (!res || res.ok === false) {
+        return { success: false, message: (res && res.error) || 'تعذر الربط بالكود — اطلب كوداً جديداً من جهاز المشرف الأساسي.' };
+      }
+      return {
+        success: true,
+        cloudUrl: decoded.cloudUrl,
+        cloudAnonKey: decoded.cloudAnonKey,
+        data: res
+      };
+    } catch (err) {
+      const msg = String((err && err.message) || err || '');
+      if (/qmh_join_with_code|Could not find the function|404/i.test(msg)) {
+        return { success: false, message: 'سحابة المدرسة تحتاج تحديث كود SQL من جهاز المشرف الأساسي (دليل السحابة ← نسخ كود SQL وتشغيله في Supabase).' };
+      }
+      return { success: false, message: 'تعذر الاتصال بسحابة المدرسة: ' + msg };
+    }
+  }
+
   async function removeLinkedDevice(center, targetDeviceId) {
     const cfg = getConfig(center);
     if (!cfg.configured) return { success: false, message: 'السحابة غير مهيأة.' };
+    const dev = getDeviceMeta();
     try {
       const res = await callRpc(cfg, 'qmh_remove_device', {
         p_center_code: center.centerCode,
         p_sync_secret: center.syncSecret,
-        p_target_device_id: targetDeviceId
+        p_target_device_id: targetDeviceId,
+        p_requester_device_id: dev.deviceId
       });
       if (!res || res.ok === false) {
-        return { success: false, message: (res && res.error) || 'تعذر إزالة الجهاز.' };
+        return { success: false, message: (res && res.error) || 'تعذر فصل الجهاز.' };
       }
-      return { success: true, authorizedDevices: res.authorizedDevices || [] };
+      return { success: true, authorizedDevices: res.authorizedDevices || [], primaryDeviceId: res.primaryDeviceId || center.primaryDeviceId || '' };
     } catch (err) {
       return { success: false, message: err.message || 'خطأ في الاتصال' };
     }
@@ -301,13 +437,24 @@
 
     const result = await callRpc(cfg, 'qmh_supervisor_sync', payload);
     if (!result || result.ok === false) {
+      if (result && (result.kicked === true || result.error === 'DEVICE_REVOKED')) {
+        return {
+          success: false,
+          code: 'DEVICE_REVOKED',
+          kicked: true,
+          message: 'تم فصل وإخراج هذا الجهاز من قبل المشرف الأساسي — للدخول مجدداً اطلب كود ربط جديد من جهاز المشرف الأساسي.'
+        };
+      }
       return { success: false, code: 'RPC_ERROR', message: (result && result.error) || 'فشل المزامنة السحابية' };
     }
 
-    // تحديث قائمة الأجهزة المرتبطة وحالة التفعيل من السحابة (مشاركة التفعيل حتى 3 أجهزة)
+    // تحديث قائمة الأجهزة المرتبطة وهوية المشرف الأساسي وحالة التفعيل من السحابة (مشاركة التفعيل حتى 3 أجهزة)
     if (result.centerMeta && typeof result.centerMeta === 'object') {
       if (Array.isArray(result.centerMeta.authorizedDevices)) {
         state.center.authorizedDevices = result.centerMeta.authorizedDevices;
+      }
+      if (result.centerMeta.primaryDeviceId) {
+        state.center.primaryDeviceId = result.centerMeta.primaryDeviceId;
       }
       if (result.centerMeta.license) {
         state.center.cloudLicense = result.centerMeta.license;
@@ -422,9 +569,14 @@
   global.QamahCloud = {
     getConfig,
     isCloudReady,
+    isPrimaryDevice,
+    encodeJoinBundle,
+    decodeJoinBundle,
     normalizePhoneKey,
     testCloudConnection,
     adminDeviceLogin,
+    createBranchJoinCode,
+    joinWithBranchCode,
     removeLinkedDevice,
     mergeByIdWithTimestamp,
     syncSupervisor,

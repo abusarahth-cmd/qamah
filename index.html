@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 7)</title>
+    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 8)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -654,7 +654,7 @@
             <div style="text-align:center;">
                 <img src="icon.png" alt="الصعود للقمة" style="width:78px;height:78px;border-radius:18px;border:2px solid #fbbf24;margin-bottom:0.75rem;box-shadow:0 6px 20px rgba(251,191,36,0.35);">
                 <h1 style="font-size:1.6rem;font-weight:900;color:#fff;">مرحباً بك في برنامج الصعود للقمة</h1>
-                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 7</p>
+                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 8</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -695,7 +695,7 @@
 
             <div class="role-switcher">
                 <button type="button" class="role-btn active" id="role-btn-admin" onclick="selectLoginRole('admin')"><i class="fas fa-user-shield"></i> المشرف العام</button>
-                <button type="button" class="role-btn" id="role-btn-multidevice" onclick="selectLoginRole('multidevice')"><i class="fas fa-laptop-house"></i> جهاز إضافي</button>
+                <button type="button" class="role-btn" id="role-btn-multidevice" onclick="selectLoginRole('multidevice')"><i class="fas fa-key"></i> مشرف فرعي (كود ربط)</button>
                 <button type="button" class="role-btn" id="role-btn-staff" onclick="selectLoginRole('staff')"><i class="fas fa-chalkboard-teacher"></i> معلم / موظف</button>
             </div>
 
@@ -715,19 +715,15 @@
                 </button>
             </div>
 
-            <!-- دخول المشرف العام من جهاز كمبيوتر إضافي (بحد أقصى 3 أجهزة) -->
+            <!-- دخول المشرف الفرعي (جهاز ثاني أو ثالث) بكود الربط السريع بدون أي إعدادات -->
             <div id="login-panel-multidevice" style="display:none;text-align:right;">
-                <p style="color:#fde68a;font-size:0.8rem;margin-bottom:0.55rem;line-height:1.6;text-align:center;">
-                    للدخول كمشرف عام من جهاز ثانٍ أو ثالث (حتى 3 أجهزة مرتبطة برمز المدرسة والتفعيل تلقائياً):
+                <p style="color:#fde68a;font-size:0.82rem;margin-bottom:0.55rem;line-height:1.65;text-align:center;">
+                    <strong>دخول سريع بدون أي إعدادات:</strong> الصق <strong>كود الربط</strong> المُرسل من جهاز المشرف الأساسي (يمكنك لصق الكود وحده أو رسالة الواتساب كاملةً)، وسيرتبط الجهاز ويجلب البيانات والتفعيل تلقائياً.
                 </p>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;">
-                    <input type="text" id="md-center-code" class="lock-input" dir="ltr" placeholder="رمز المدرسة (QMH-XXXX)" style="text-transform:uppercase;font-size:0.95rem;">
-                    <input type="password" id="md-admin-pin" class="lock-input" placeholder="الرقم السري للمشرف" style="font-size:0.95rem;">
-                </div>
-                <input type="text" id="md-cloud-url" class="lock-input" dir="ltr" placeholder="رابط السحابة الخاصة (https://xxxx.supabase.co)" style="font-size:0.84rem;text-align:left;">
-                <input type="password" id="md-cloud-key" class="lock-input" dir="ltr" placeholder="مفتاح السحابة الخاصة (Anon Public Key)" style="font-size:0.84rem;text-align:left;">
+                <input type="text" id="md-branch-device-name" class="lock-input" placeholder="اسم هذا الجهاز / المشرف الفرعي (اختياري، مثل: جهاز الوكيل)" style="font-size:0.88rem;margin-bottom:0.45rem;">
+                <textarea id="md-join-code-input" class="lock-input" dir="ltr" rows="3" placeholder="الصق كود الربط هنا (يبدأ بـ QMH1-...)" style="font-size:0.82rem;text-align:left;font-family:monospace;resize:none;line-height:1.45;"></textarea>
                 <button type="button" id="btn-md-login" class="btn-gold" style="margin-top:0.55rem;" onclick="loginAdminFromAnotherDevice()">
-                    <i class="fas fa-cloud-download-alt"></i> ربط هذا الجهاز وجلب بيانات المدرسة
+                    <i class="fas fa-bolt"></i> دخول وربط الجهاز تلقائياً بدون إعدادات
                 </button>
             </div>
 
@@ -802,7 +798,7 @@
         <div class="sidebar-footer">
             <button type="button" id="btn-sidebar-version" class="sidebar-version-btn" onclick="handleSidebarVersionClick()" title="اضغط للتحقق من التحديثات الجديدة الآن">
                 <i id="sidebar-version-icon" class="fas fa-code-branch" style="color:#fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 7 (v7)</span>
+                <span id="sidebar-app-version">الإصدار 8 (v8)</span>
             </button>
             <button type="button" id="btn-sidebar-update-check" onclick="handleSidebarVersionClick()" title="التحقق من وجود تحديثات جديدة" style="background:rgba(255,255,255,0.14);color:#fff;border:1px solid rgba(251,191,36,0.45);border-radius:6px;padding:3px 8px;font-size:0.74rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
                 <i id="sidebar-update-spin-icon" class="fas fa-sync-alt"></i> <span id="sidebar-update-btn-label">تحديث</span>
@@ -1419,7 +1415,7 @@
                                 </div>
                             </div>
                             <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-                                <button type="button" class="btn btn-primary" onclick="testAndSaveCloudSettings()"><i class="fas fa-plug"></i> اختبار وحفظ السحابة الخاصة</button>
+                                <button type="button" id="btn-save-cloud-settings" class="btn btn-primary" onclick="testAndSaveCloudSettings()"><i class="fas fa-plug"></i> اختبار وحفظ السحابة الخاصة</button>
                                 <button type="button" class="btn btn-gold-sm" onclick="triggerCloudSync(true)"><i class="fas fa-sync-alt"></i> مزامنة فورية</button>
                             </div>
                             <div id="cloud-test-feedback" style="display:none;margin-top:0.65rem;padding:0.6rem 0.85rem;border-radius:0.65rem;font-size:0.82rem;font-weight:700;"></div>
@@ -1433,14 +1429,30 @@
                                 <button type="button" class="btn btn-sm btn-outline" onclick="copyMobilePortalLink()"><i class="fas fa-link"></i> نسخ رابط التطبيق</button>
                             </div>
 
-                            <!-- الأجهزة المرتبطة برمز المدرسة (حد أقصى 3 أجهزة) -->
+                            <!-- الأجهزة المرتبطة برمز المدرسة (مشرف أساسي + حتى مشرفَين فرعيين) -->
                             <div style="background:#f8fafc;border:1.5px solid var(--border);border-radius:0.85rem;padding:0.85rem;">
-                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">
-                                    <strong style="font-size:0.88rem;color:var(--secondary);"><i class="fas fa-laptop-house" style="color:var(--primary);"></i> أجهزة المشرف العام المرتبطة (بحد أقصى 3 أجهزة)</strong>
+                                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:0.5rem;">
+                                    <strong style="font-size:0.86rem;color:var(--secondary);"><i class="fas fa-laptop-house" style="color:var(--primary);"></i> المشرف الأساسي والمشرفون الفرعيون (حد أقصى 3 أجهزة)</strong>
                                     <span id="linked-devices-count-badge" class="badge badge-info">0 / 3</span>
                                 </div>
+                                <div id="device-role-status-badge" style="margin-bottom:0.55rem;"></div>
                                 <div id="linked-devices-list" style="font-size:0.8rem;"></div>
-                                <button type="button" class="btn btn-sm btn-outline" style="width:100%;margin-top:0.55rem;" onclick="copyMultiDeviceCredentials()"><i class="fas fa-copy"></i> نسخ بيانات ربط جهاز كمبيوتر إضافي للمشرف</button>
+
+                                <!-- صندوق إنشاء كود ربط سريع (يظهر للمشرف الأساسي فقط) -->
+                                <div id="primary-join-code-box" style="margin-top:0.65rem;padding-top:0.65rem;border-top:1px dashed #cbd5e1;">
+                                    <div style="font-size:0.78rem;font-weight:800;color:#1e3a8a;margin-bottom:0.4rem;">
+                                        <i class="fas fa-key" style="color:#d97706;"></i> إضافة جهاز مشرف فرعي بدون إعدادات (بكود ربط واحد):
+                                    </div>
+                                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                                        <input type="text" id="new-branch-label" class="form-control" style="flex:1;min-width:140px;padding:0.38rem 0.6rem;font-size:0.8rem;" placeholder="مسمى الجهاز الفرعي (مثل: جهاز الوكيل)">
+                                        <button type="button" id="btn-create-branch-code" class="btn btn-sm btn-gold-sm" onclick="generateBranchJoinCodeUi()"><i class="fas fa-paper-plane"></i> إنشاء وإرسال كود ربط</button>
+                                    </div>
+                                </div>
+
+                                <!-- تنبيه يظهر للأجهزة الفرعية فقط -->
+                                <div id="branch-device-notice" style="display:none;margin-top:0.6rem;background:#eff6ff;border:1px solid #93c5fd;border-radius:0.6rem;padding:0.55rem 0.7rem;font-size:0.77rem;color:#1e3a8a;font-weight:700;">
+                                    <i class="fas fa-info-circle"></i> هذا الجهاز مرتبط كـ <strong>مشرف فرعي</strong> تابع لجهاز المشرف الأساسي. صلاحية إنشاء أكواد الربط وفصل الأجهزة وتعديل السحابة محصورة في جهاز المشرف الأساسي فقط.
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1544,9 +1556,9 @@
                     <div class="card" style="border-right:4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color:#0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 7 (v7)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 8 (v8)</span>
                         </div>
-                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 7 (v7)</div>
+                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 8 (v8)</div>
                         <div id="updater-settings-progress-wrap" style="display:none;margin-bottom:0.8rem;">
                             <div style="display:flex;justify-content:space-between;font-size:0.8rem;font-weight:700;color:#0369a1;margin-bottom:0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -1576,7 +1588,7 @@
                     </p>
                     <div style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:center;">
                         <button type="button" class="btn btn-gold-sm" onclick="openCreateArchiveModal()"><i class="fas fa-box-archive"></i> 1. حفظ نسخة في الأرشيف أولاً (موصى به)</button>
-                        <button type="button" class="btn btn-danger" onclick="resetProgramForNewTerm()"><i class="fas fa-trash-alt"></i> 2. مسح جميع البيانات وتهيئة البرنامج (محلياً وسحابياً)</button>
+                        <button type="button" id="btn-reset-term-all" class="btn btn-danger" onclick="resetProgramForNewTerm()"><i class="fas fa-trash-alt"></i> 2. مسح جميع البيانات وتهيئة البرنامج (محلياً وسحابياً)</button>
                     </div>
                 </div>
             </section>
@@ -1609,7 +1621,7 @@
                             <li style="margin-bottom:0.5rem;"><strong>ضبط قواعد التميز الإيجابية والسلبية:</strong> من تبويب «قواعد التميز» حدّد مسميات النقاط الإيجابية (+) والنقاط السلبية (-) وقيمتها، واختر صلاحية الظهور لكل قاعدة: <em>للجميع</em> أو <em>للإدارة والتوجيه فقط (وكيل، موجه، رائد نشاط، مدير)</em>.</li>
                             <li style="margin-bottom:0.5rem;"><strong>التقييم اليومي والمتابعة:</strong> يقيّم المعلمون والإداريون الطلاب لليوم الحالي فقط خلال أيام العمل الرسمية (الأحد إلى الخميس — ويُمنع الإدخال يوم الجمعة والسبت) عبر تطبيق الجوال، وتنعكس النقاط الإيجابية والسلبية فوراً على مجموع الطالب. أما المشرف العام فيملك صلاحية كاملة من تبويب «نقاط التميز» للاطلاع والتعديل والرجوع لأيام سابقة أو قادمة.</li>
                             <li style="margin-bottom:0.5rem;"><strong>عرض شاشة التميز على شاشات المدرسة:</strong> افتح تبويب «شاشة التميز» واضغط <em>عرض على كامل الشاشة</em> لتعرض أوائل 20 طالباً بتحديث مباشر فوري كل 3 ثوانٍ مع إمكانية التصغير والعودة للقوائم بأي وقت.</li>
-                            <li><strong>العمل من أكثر من جهاز للمشرف العام (حتى 3 أجهزة):</strong> يمكن تحميل البرنامج على جهاز ثانٍ أو ثالث واختيار <em>جهاز إضافي</em> في شاشة الدخول وإدخال رمز المدرسة والرقم السري وبيانات السحابة الخاصة لتنتقل كافة البيانات والتفعيل تلقائياً.</li>
+                            <li><strong>العمل من أكثر من جهاز (مشرف أساسي + حتى مشرفَين فرعيين بدون إعدادات):</strong> أول جهاز يربط سحابة المدرسة يُعتمد تلقائياً كـ <em>مشرف أساسي</em>، ويمكنه من الإعدادات إنشاء <strong>كود ربط سريع</strong> وإرساله للجهاز الثاني أو الثالث؛ فيلصق المشرف الفرعي الكود فقط في شاشة الدخول (<em>مشرف فرعي — كود ربط</em>) فيرتبط الجهاز ويجلب البيانات والتفعيل تلقائياً بدون أي إعدادات، ويملك المشرف الأساسي وحده صلاحية فصل وإخراج أي جهاز فرعي فوراً.</li>
                         </ol>
                     </div>
                 </div>
@@ -1770,9 +1782,9 @@
                 </button>
 
                 <hr style="border:none;border-top:1px dashed #cbd5e1;margin:0.95rem 0;">
-                <div style="text-align:center;">
-                    <p style="font-size:0.82rem;color:var(--text-muted);font-weight:700;margin-bottom:0.45rem;">هل سبق أن ربطت سحابة المدرسة على جهاز كمبيوتر آخر وتريد فتح نفس المدرسة على هذا الجهاز؟</p>
-                    <button type="button" class="btn btn-sm btn-outline" onclick="switchToMultiDeviceLoginFromGate()"><i class="fas fa-laptop-house"></i> الدخول كجهاز إضافي للمشرف العام برمز المدرسة</button>
+                <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:0.8rem;padding:0.75rem 0.95rem;text-align:center;">
+                    <p style="font-size:0.84rem;color:#78350f;font-weight:800;margin-bottom:0.5rem;">هل أنت <strong>مشرف فرعي (جهاز ثاني أو ثالث)</strong> لديك كود ربط من جهاز المشرف الأساسي؟</p>
+                    <button type="button" class="btn btn-sm btn-gold-sm" onclick="switchToMultiDeviceLoginFromGate()"><i class="fas fa-key"></i> الدخول مباشرة بكود الربط السريع (بدون إعداد سحابة)</button>
                 </div>
             </div>
         </div>
@@ -2160,6 +2172,42 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-gold-sm" onclick="printCloudSetupGuide()"><i class="fas fa-print"></i> طباعة الشرح المفصل</button>
                 <button type="button" class="btn btn-primary" onclick="closeModal('modal-cloud-guide')">إغلاق</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة عرض وإرسال كود الربط السريع لجهاز مشرف فرعي -->
+    <div id="modal-branch-join-code" class="modal-backdrop" style="z-index:9650;">
+        <div class="modal-box" style="max-width:560px;">
+            <div class="modal-header" style="background:linear-gradient(135deg,#09122c,#1e3a8a);">
+                <h3><i class="fas fa-key" style="color:#fbbf24;"></i> كود الربط السريع لجهاز مشرف فرعي</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-branch-join-code')">✕</button>
+            </div>
+            <div class="modal-body" style="line-height:1.75;font-size:0.86rem;">
+                <div style="background:#ecfdf5;border:1.5px solid #86efac;border-radius:0.8rem;padding:0.75rem 0.9rem;margin-bottom:0.85rem;color:#065f46;font-weight:700;">
+                    <i class="fas fa-check-circle" style="color:#059669;"></i>
+                    تم إنشاء كود ربط لمرة واحدة للجهاز: <strong id="branch-code-label-display">مشرف فرعي</strong> (صالح لمدة 48 ساعة). لا يحتاج الجهاز الآخر لأي إعدادات سحابة أو كلمة مرور — فقط لصق هذا الكود!
+                </div>
+                <div class="form-group" style="margin-bottom:0.75rem;">
+                    <label>كود الربط (يُنسخ ويُرسل للمشرف الفرعي):</label>
+                    <textarea id="generated-branch-code-box" class="form-control" dir="ltr" rows="3" readonly style="font-family:monospace;font-size:0.8rem;background:#0f172a;color:#fde047;padding:0.65rem;word-break:break-all;"></textarea>
+                </div>
+                <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.85rem;">
+                    <button type="button" class="btn btn-primary" style="flex:1;" onclick="copyGeneratedBranchCodeOnly()"><i class="fas fa-copy"></i> نسخ الكود فقط</button>
+                    <button type="button" class="btn btn-outline" style="flex:1;" onclick="copyGeneratedBranchMessage()"><i class="fas fa-comment-alt"></i> نسخ رسالة التعليمات + الكود</button>
+                </div>
+                <div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:0.8rem;padding:0.75rem 0.9rem;">
+                    <label style="display:block;font-size:0.82rem;font-weight:800;color:#166534;margin-bottom:0.4rem;">
+                        <i class="fab fa-whatsapp" style="color:#16a34a;"></i> إرسال الكود مباشرة عبر الواتساب:
+                    </label>
+                    <div style="display:flex;gap:6px;">
+                        <input type="text" id="branch-code-wa-phone" class="form-control" dir="ltr" maxlength="10" inputmode="numeric" placeholder="05XXXXXXXX" oninput="enforceDigitsOnly(this, 10)" style="flex:1;">
+                        <button type="button" class="btn btn-success" onclick="sendGeneratedBranchCodeWhatsApp()"><i class="fab fa-whatsapp"></i> إرسال</button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('modal-branch-join-code')">إغلاق</button>
             </div>
         </div>
     </div>

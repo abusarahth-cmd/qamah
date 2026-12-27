@@ -741,10 +741,8 @@
       const inp = document.getElementById('unlock-pin-input');
       if (inp) inp.focus();
     } else {
-      const uEl = document.getElementById('md-cloud-url');
-      const kEl = document.getElementById('md-cloud-key');
-      if (uEl && !uEl.value && appData.center.cloudUrl) uEl.value = appData.center.cloudUrl;
-      if (kEl && !kEl.value && appData.center.cloudAnonKey) kEl.value = appData.center.cloudAnonKey;
+      const codeEl = document.getElementById('md-join-code-input');
+      if (codeEl) codeEl.focus();
     }
   };
 
@@ -799,38 +797,37 @@
   };
 
   window.loginAdminFromAnotherDevice = async function () {
-    const code = (document.getElementById('md-center-code').value || '').trim().toUpperCase();
-    const pin = (document.getElementById('md-admin-pin').value || '').trim();
-    const url = (document.getElementById('md-cloud-url').value || '').trim().replace(/\/+$/, '');
-    const key = (document.getElementById('md-cloud-key').value || '').trim();
+    const rawCode = (document.getElementById('md-join-code-input').value || '').trim();
+    const customName = (document.getElementById('md-branch-device-name').value || '').trim();
     const err = document.getElementById('lock-error');
     const btn = document.getElementById('btn-md-login');
     err.style.display = 'none';
 
-    if (!code || !pin || !url || !key) {
-      err.textContent = 'يرجى تعبئة رمز المدرسة، الرقم السري للمشرف، رابط السحابة الخاصة، ومفتاح السحابة.';
+    if (!rawCode) {
+      err.textContent = 'يرجى لصق كود الربط (QMH1-...) المُرسل من جهاز المشرف الأساسي.';
       err.style.display = 'block';
       return;
     }
 
     btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جاري التحقق وربط الجهاز...';
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جاري التحقق من الكود وربط الجهاز تلقائياً...';
     try {
-      const res = await window.QamahCloud.adminDeviceLogin(url, key, code, pin);
+      const res = await window.QamahCloud.joinWithBranchCode(rawCode, customName);
       if (!res || !res.success) {
-        err.textContent = (res && res.message) || 'تعذر الدخول — تحقق من البيانات المدخلة.';
+        err.textContent = (res && res.message) || 'تعذر الربط بكود الدعوة — تأكد من صحة الكود أو اطلب كوداً جديداً من المشرف الأساسي.';
         err.style.display = 'block';
         return;
       }
 
       const d = res.data;
       const meta = d.centerMeta || {};
-      appData.center.centerCode = d.centerCode || code;
+      appData.center.centerCode = d.centerCode || appData.center.centerCode;
       appData.center.syncSecret = d.syncSecret || appData.center.syncSecret;
-      appData.center.cloudUrl = url;
-      appData.center.cloudAnonKey = key;
+      appData.center.cloudUrl = res.cloudUrl;
+      appData.center.cloudAnonKey = res.cloudAnonKey;
       appData.center.cloudVerified = true;
-      appData.center.pin = pin;
+      appData.center.pin = meta.pin || appData.center.pin || '2129';
+      if (meta.primaryDeviceId) appData.center.primaryDeviceId = meta.primaryDeviceId;
       if (meta.name) appData.center.name = meta.name;
       if (meta.organization !== undefined) appData.center.organization = meta.organization;
       if (meta.generalSupervisor) appData.center.generalSupervisor = meta.generalSupervisor;
@@ -866,27 +863,56 @@
       currentSession = {
         role: 'admin',
         userId: 'admin',
-        userName: appData.center.generalSupervisor || 'المشرف العام',
+        userName: customName || appData.center.generalSupervisor || 'مشرف فرعي',
         jobTitle: 'principal',
         allowedClassIds: null
       };
 
       const pins = getSavedDesktopPins();
-      pins.admin = pin;
+      pins.admin = appData.center.pin;
       localStorage.setItem(SAVED_DESKTOP_PINS_KEY, JSON.stringify(pins));
+      document.getElementById('md-join-code-input').value = '';
       document.getElementById('lock-screen').classList.add('hidden');
       finishEnterApp();
       showToast(autoActivated
-        ? 'تم ربط الجهاز وجلب بيانات المدرسة وتفعيل النسخة تلقائياً برمز المدرسة ✓'
-        : 'تم ربط الجهاز وجلب كافة بيانات المدرسة بنجاح ✓', 'success');
+        ? 'تم ربط جهاز المشرف الفرعي وجلب كافة البيانات وتفعيل النسخة تلقائياً ✓'
+        : 'تم ربط جهاز المشرف الفرعي وجلب كافة بيانات المدرسة بنجاح بدون إعدادات ✓', 'success');
     } catch (e) {
       err.textContent = 'خطأ أثناء الربط: ' + (e.message || e);
       err.style.display = 'block';
     } finally {
       btn.disabled = false;
-      btn.innerHTML = '<i class="fas fa-cloud-download-alt"></i> ربط هذا الجهاز وجلب بيانات المدرسة';
+      btn.innerHTML = '<i class="fas fa-bolt"></i> دخول وربط الجهاز تلقائياً بدون إعدادات';
     }
   };
+
+  function handleDeviceRevokedByPrimary(message) {
+    if (syncAutoTimer) { clearInterval(syncAutoTimer); syncAutoTimer = null; }
+    // مسح ربط السحابة والبيانات المحلية على هذا الجهاز الفرعي المفصول
+    appData.center.cloudUrl = '';
+    appData.center.cloudAnonKey = '';
+    appData.center.cloudVerified = false;
+    appData.center.syncSecret = randomHex(32);
+    appData.center.authorizedDevices = [];
+    appData.center.primaryDeviceId = '';
+    appData.circles = [];
+    appData.teachers = [];
+    appData.students = [];
+    appData.pointLogs = [];
+    appData.guardianAccounts = {};
+    saveData(true);
+    try { localStorage.removeItem(SAVED_DESKTOP_PINS_KEY); } catch (e) {}
+
+    const lockEl = document.getElementById('lock-screen');
+    if (lockEl) lockEl.classList.remove('hidden');
+    window.selectLoginRole('multidevice');
+    const err = document.getElementById('lock-error');
+    if (err) {
+      err.textContent = message || 'تم فصل وإخراج هذا الجهاز من قبل المشرف الأساسي — للدخول مجدداً اطلب كود ربط جديد من جهاز المشرف الأساسي.';
+      err.style.display = 'block';
+    }
+    showToast('تم فصل وإخراج هذا الجهاز من قبل المشرف الأساسي', 'error');
+  }
 
   function finishEnterApp() {
     applyRoleVisibility();
@@ -1067,8 +1093,12 @@
 
     if (currentSession.role === 'admin') {
       currentSession.userName = supName;
+      const isPrim = !window.QamahCloud || window.QamahCloud.isPrimaryDevice(appData.center);
+      const roleTag = isPrim
+        ? (g === 'girls' ? 'المشرفة الأساسية' : 'المشرف الأساسي')
+        : (g === 'girls' ? 'مشرفة فرعية' : 'مشرف فرعي');
       const roleBadge = document.getElementById('sidebar-role-badge');
-      if (roleBadge) roleBadge.innerHTML = `<i class="fas fa-user-shield"></i> <span>${escapeHtml(supName)}</span>`;
+      if (roleBadge) roleBadge.innerHTML = `<i class="fas ${isPrim ? 'fa-crown' : 'fa-user-shield'}"></i> <span>${escapeHtml(supName)} (${roleTag})</span>`;
     }
 
     const setLogo = document.getElementById('set-logo-preview');
@@ -3255,46 +3285,144 @@
     }
   };
 
+  let lastGeneratedBranchCode = null;
+
   function renderLinkedDevicesList() {
     const devs = Array.isArray(appData.center.authorizedDevices) ? appData.center.authorizedDevices : [];
     const myDevId = (window.LicenseGuard && window.LicenseGuard.getDeviceId()) || '';
+    const isPrimMe = !window.QamahCloud || window.QamahCloud.isPrimaryDevice(appData.center);
+    const primId = String(appData.center.primaryDeviceId || (devs[0] && devs[0].deviceId) || myDevId).toUpperCase();
+    const T = getGenderTerms();
+
     const countBadge = document.getElementById('linked-devices-count-badge');
     if (countBadge) countBadge.textContent = `${devs.length} / 3`;
+
+    const roleStatusEl = document.getElementById('device-role-status-badge');
+    if (roleStatusEl) {
+      roleStatusEl.innerHTML = isPrimMe
+        ? `<span class="badge badge-gold" style="font-size:0.78rem;"><i class="fas fa-crown"></i> هذا الجهاز: ${T.isGirls ? 'المشرفة الأساسية (الجهاز الرئيسي)' : 'المشرف الأساسي (الجهاز الرئيسي)'}</span>`
+        : `<span class="badge badge-info" style="font-size:0.78rem;"><i class="fas fa-laptop"></i> هذا الجهاز: ${T.isGirls ? 'مشرفة فرعية (جهاز إضافي)' : 'مشرف فرعي (جهاز إضافي)'}</span>`;
+    }
+
+    const primBox = document.getElementById('primary-join-code-box');
+    const branchNotice = document.getElementById('branch-device-notice');
+    if (primBox) primBox.style.display = isPrimMe ? 'block' : 'none';
+    if (branchNotice) branchNotice.style.display = isPrimMe ? 'none' : 'block';
+
+    // قفل تعديل إعدادات السحابة أو تهيئة البرنامج للأجهزة الفرعية حمايةً للسحابة
+    const cloudUrlInp = document.getElementById('set-cloud-url');
+    const cloudKeyInp = document.getElementById('set-cloud-key');
+    const saveCloudBtn = document.getElementById('btn-save-cloud-settings');
+    const resetTermBtn = document.getElementById('btn-reset-term-all');
+    if (cloudUrlInp) cloudUrlInp.readOnly = !isPrimMe;
+    if (cloudKeyInp) cloudKeyInp.readOnly = !isPrimMe;
+    if (saveCloudBtn) saveCloudBtn.style.display = isPrimMe ? 'inline-flex' : 'none';
+    if (resetTermBtn) resetTermBtn.style.display = isPrimMe ? 'inline-flex' : 'none';
+
     const listEl = document.getElementById('linked-devices-list');
     if (!listEl) return;
     if (devs.length === 0) {
-      listEl.innerHTML = '<div style="color:var(--text-muted);text-align:center;padding:0.4rem;">لم تُسجل أجهزة بعد — قم بالمزامنة لتسجيل هذا الجهاز.</div>';
+      listEl.innerHTML = '<div style="color:var(--text-muted);text-align:center;padding:0.4rem;">لم تُسجل أجهزة بعد — قم بالمزامنة لاعتماد هذا الجهاز كمشرف أساسي.</div>';
       return;
     }
     listEl.innerHTML = devs.map((d, idx) => {
-      const isMe = String(d.deviceId || '').toUpperCase() === String(myDevId).toUpperCase();
+      const devIdUp = String(d.deviceId || '').toUpperCase();
+      const isMe = devIdUp === String(myDevId).toUpperCase();
+      const isRowPrimary = d.isPrimary === true || devIdUp === primId;
+      const roleTagHtml = isRowPrimary
+        ? `<span class="badge badge-gold" style="font-size:0.68rem;"><i class="fas fa-crown"></i> ${T.isGirls ? 'أساسي' : 'المشرف الأساسي'}</span>`
+        : `<span class="badge badge-info" style="font-size:0.68rem;">${T.isGirls ? 'مشرفة فرعية' : 'مشرف فرعي'}</span>`;
       return `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0.4rem 0.55rem;background:#fff;border:1px solid var(--border);border-radius:0.55rem;margin-bottom:0.35rem;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0.45rem 0.6rem;background:${isRowPrimary ? '#fffbeb' : '#fff'};border:1px solid ${isRowPrimary ? '#fbbf24' : 'var(--border)'};border-radius:0.6rem;margin-bottom:0.38rem;">
           <div>
-            <strong>${idx + 1}. ${escapeHtml(d.deviceName || 'جهاز كمبيوتر')}</strong> ${isMe ? '<span class="badge badge-success" style="font-size:0.68rem;">هذا الجهاز</span>' : ''}
-            <div dir="ltr" style="font-family:monospace;font-size:0.72rem;color:var(--text-muted);">${escapeHtml(d.deviceId)}</div>
+            <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+              <strong>${idx + 1}. ${escapeHtml(d.deviceName || 'جهاز كمبيوتر')}</strong>
+              ${roleTagHtml}
+              ${isMe ? '<span class="badge badge-success" style="font-size:0.66rem;">هذا الجهاز</span>' : ''}
+            </div>
+            <div dir="ltr" style="font-family:monospace;font-size:0.71rem;color:var(--text-muted);margin-top:2px;">${escapeHtml(d.deviceId)}</div>
           </div>
-          ${!isMe ? `<button type="button" class="btn btn-sm btn-danger" onclick="removeLinkedDeviceUi('${escapeHtml(d.deviceId)}')" title="إزالة هذا الجهاز"><i class="fas fa-times"></i></button>` : ''}
+          ${(isPrimMe && !isRowPrimary && !isMe) ? `<button type="button" class="btn btn-sm btn-danger" onclick="removeLinkedDeviceUi('${escapeHtml(d.deviceId)}')" title="فصل وإخراج هذا الجهاز فوراً"><i class="fas fa-user-times"></i> فصل وإخراج</button>` : ''}
         </div>`;
     }).join('');
   }
 
   window.removeLinkedDeviceUi = async function (targetId) {
-    if (!(await appConfirm(`هل تريد فصل الجهاز (${targetId}) لإتاحة ربط جهاز آخر ضمن حد الـ 3 أجهزة؟`, 'فصل جهاز'))) return;
+    if (window.QamahCloud && !window.QamahCloud.isPrimaryDevice(appData.center)) {
+      return showToast('فقط جهاز المشرف الأساسي يملك صلاحية فصل وإخراج الأجهزة الفرعية.', 'warning');
+    }
+    if (!(await appConfirm(`هل تريد فصل وإخراج الجهاز (${targetId}) نهائياً؟ سيتم إخراجه تلقائياً ولن يتمكن من الدخول مجدداً إلا بكود ربط جديد من جهازك.`, 'فصل وإخراج جهاز فرعي'))) return;
     const res = await window.QamahCloud.removeLinkedDevice(appData.center, targetId);
     if (res && res.success) {
       appData.center.authorizedDevices = res.authorizedDevices || [];
+      if (res.primaryDeviceId) appData.center.primaryDeviceId = res.primaryDeviceId;
       saveData(true);
       renderLinkedDevicesList();
-      showToast('تم فصل الجهاز بنجاح ✓', 'success');
+      showToast('تم فصل وإخراج الجهاز الفرعي بنجاح ✓', 'success');
     } else {
       showToast((res && res.message) || 'تعذر فصل الجهاز', 'error');
     }
   };
 
+  window.generateBranchJoinCodeUi = async function () {
+    if (!window.QamahCloud || !window.QamahCloud.isCloudReady(appData.center)) {
+      return showToast('يرجى ربط السحابة الخاصة بالمدرسة أولاً قبل إنشاء كود ربط.', 'warning');
+    }
+    if (!window.QamahCloud.isPrimaryDevice(appData.center)) {
+      return showToast('فقط جهاز المشرف الأساسي يملك صلاحية إنشاء أكواد ربط للأجهزة الفرعية.', 'warning');
+    }
+    const labelInp = document.getElementById('new-branch-label');
+    const branchLabel = (labelInp && labelInp.value || '').trim() || (isGirlsMode() ? 'جهاز مشرفة فرعية' : 'جهاز مشرف فرعي');
+    const btn = document.getElementById('btn-create-branch-code');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جاري الإنشاء...'; }
+    try {
+      const res = await window.QamahCloud.createBranchJoinCode(appData.center, branchLabel);
+      if (!res || !res.success) {
+        showToast((res && res.message) || 'تعذر إنشاء كود الربط', 'error');
+        return;
+      }
+      if (res.primaryDeviceId) appData.center.primaryDeviceId = res.primaryDeviceId;
+      lastGeneratedBranchCode = res;
+      if (labelInp) labelInp.value = '';
+      document.getElementById('branch-code-label-display').textContent = res.label || branchLabel;
+      document.getElementById('generated-branch-code-box').value = res.joinCode;
+      document.getElementById('branch-code-wa-phone').value = '';
+      openModal('modal-branch-join-code');
+      showToast('تم إنشاء كود الربط السريع بنجاح ✓', 'success');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane"></i> إنشاء وإرسال كود ربط'; }
+    }
+  };
+
+  function buildBranchJoinWhatsAppMessage() {
+    if (!lastGeneratedBranchCode) return '';
+    const prog = appData.center.name || 'الصعود للقمة';
+    const sch = appData.center.organization || 'المدرسة';
+    return `السلام عليكم ورحمة الله وبركاته\nكود الربط السريع للدخول كمشرف فرعي في برنامج *${prog}* — ${sch} (بدون أي إعدادات):\n\n${lastGeneratedBranchCode.joinCode}\n\n📌 خطوات الدخول على الجهاز الآخر:\n1. افتح برنامج الصعود للقمة واختر تبويب «مشرف فرعي (كود ربط)».\n2. الصق هذه الرسالة أو الكود في الخانة واضغط «دخول وربط الجهاز تلقائياً».\n(الكود صالح لمرة واحدة لمدة 48 ساعة).`;
+  }
+
+  window.copyGeneratedBranchCodeOnly = function () {
+    const val = (document.getElementById('generated-branch-code-box') && document.getElementById('generated-branch-code-box').value) || '';
+    if (val) copyTextQuick(val, 'تم نسخ كود الربط ✓');
+  };
+
+  window.copyGeneratedBranchMessage = function () {
+    const msg = buildBranchJoinWhatsAppMessage();
+    if (msg) copyTextQuick(msg, 'تم نسخ رسالة الربط مع الكود ✓');
+  };
+
+  window.sendGeneratedBranchCodeWhatsApp = async function () {
+    const phone = normalizeSaudiPhone((document.getElementById('branch-code-wa-phone') && document.getElementById('branch-code-wa-phone').value) || '');
+    if (!phone || phone.length < 9) return showToast('يرجى إدخال رقم جوال صحيح يبدأ بـ 05', 'warning');
+    const msg = buildBranchJoinWhatsAppMessage();
+    if (!msg) return;
+    const res = await sendWhatsAppSafe(phone, msg);
+    if (res && res.success) showToast('تم إرسال كود الربط عبر الواتساب بنجاح ✓', 'success');
+    else showToast('تعذر الإرسال: ' + ((res && res.error) || 'تأكد من ربط الواتساب'), 'error');
+  };
+
   window.copyMultiDeviceCredentials = function () {
-    const txt = `بيانات دخول المشرف العام من جهاز كمبيوتر إضافي (برنامج الصعود للقمة):\nرمز المدرسة: ${appData.center.centerCode}\nالرقم السري للمشرف: (نفس الرقم السري الخاص بك)\nرابط السحابة الخاصة: ${appData.center.cloudUrl}\nمفتاح السحابة الخاصة: ${appData.center.cloudAnonKey}`;
-    copyTextQuick(txt, 'تم نسخ بيانات ربط الجهاز الإضافي ✓');
+    window.generateBranchJoinCodeUi();
   };
 
   window.updateSectionGenderLive = function (val) {
@@ -3574,6 +3702,9 @@
           }
         }
         if (showToastMsg) showToast('تمت المزامنة السحابية بنجاح ✓', 'success');
+      } else if (res && (res.code === 'DEVICE_REVOKED' || res.kicked === true)) {
+        handleDeviceRevokedByPrimary(res.message);
+        return res;
       } else {
         updateCloudStatusIndicators('تعذر المزامنة', 'badge-danger');
         if (showToastMsg) showToast((res && res.message) || 'فشل المزامنة', 'error');
@@ -3868,7 +3999,7 @@
   function renderUpdaterState(st) {
     if (!st) return;
     lastUpdaterState = st;
-    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 7 (v7)';
+    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 8 (v8)';
     const sbVer = document.getElementById('sidebar-app-version');
     const sbBtn = document.getElementById('btn-sidebar-version');
     const sbSpin = document.getElementById('sidebar-update-spin-icon');

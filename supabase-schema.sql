@@ -104,10 +104,13 @@ alter table public.qmh_point_logs force row level security;
 -- ============================================================================
 -- دالة مساعدة: تسجيل والتحقق من جهاز المشرف (بحد أقصى 3 أجهزة لكل رمز مدرسة)
 -- ============================================================================
+drop function if exists public.qmh_register_device_in_meta(jsonb, text, text);
 create or replace function public.qmh_register_device_in_meta(
   p_meta jsonb,
   p_device_id text,
-  p_device_name text
+  p_device_name text default 'جهاز كمبيوتر',
+  p_allow_new boolean default false,
+  p_make_primary boolean default false
 )
 returns jsonb
 language plpgsql
@@ -116,10 +119,13 @@ declare
   v_dev_id text := upper(trim(coalesce(p_device_id, '')));
   v_dev_name text := trim(coalesce(p_device_name, 'جهاز كمبيوتر'));
   v_devices jsonb := coalesce(p_meta->'authorizedDevices', '[]'::jsonb);
+  v_primary_id text := upper(trim(coalesce(p_meta->>'primaryDeviceId', '')));
   v_now text := to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
   v_found boolean := false;
   v_new_devices jsonb := '[]'::jsonb;
   v_elem jsonb;
+  v_is_prim boolean;
+  v_out_meta jsonb;
 begin
   if v_dev_id = '' then
     return jsonb_build_object('ok', true, 'meta', p_meta);
@@ -129,43 +135,83 @@ begin
     v_devices := '[]'::jsonb;
   end if;
 
+  -- ترقية تلقائية للمدارس القديمة: أول جهاز مسجل يصبح هو المشرف الأساسي
+  if v_primary_id = '' and jsonb_array_length(v_devices) > 0 then
+    v_primary_id := upper(trim(coalesce(v_devices->0->>'deviceId', '')));
+  end if;
+
   for v_elem in select * from jsonb_array_elements(v_devices)
   loop
+    v_is_prim := (upper(coalesce(v_elem->>'deviceId', '')) = v_primary_id);
     if upper(coalesce(v_elem->>'deviceId', '')) = v_dev_id then
       v_found := true;
       v_new_devices := v_new_devices || jsonb_build_array(
         jsonb_build_object(
           'deviceId', v_dev_id,
           'deviceName', case when v_dev_name <> '' then v_dev_name else coalesce(v_elem->>'deviceName', 'جهاز كمبيوتر') end,
+          'isPrimary', v_is_prim,
+          'role', case when v_is_prim then 'primary' else 'branch' end,
           'firstLinkedAt', coalesce(v_elem->>'firstLinkedAt', v_now),
           'lastSeenAt', v_now
         )
       );
     else
-      v_new_devices := v_new_devices || jsonb_build_array(v_elem);
+      v_new_devices := v_new_devices || jsonb_build_array(
+        jsonb_build_object(
+          'deviceId', upper(coalesce(v_elem->>'deviceId', '')),
+          'deviceName', coalesce(v_elem->>'deviceName', 'جهاز كمبيوتر'),
+          'isPrimary', v_is_prim,
+          'role', case when v_is_prim then 'primary' else 'branch' end,
+          'firstLinkedAt', coalesce(v_elem->>'firstLinkedAt', v_now),
+          'lastSeenAt', coalesce(v_elem->>'lastSeenAt', v_now)
+        )
+      );
     end if;
   end loop;
 
   if not v_found then
+    -- إذا لم يُسمح بإضافة جهاز جديد وهناك أجهزة مرتبطة بالفعل -> يعني تم فصل وإخراج هذا الجهاز من المشرف الأساسي
+    if (not p_allow_new) and jsonb_array_length(v_new_devices) > 0 then
+      return jsonb_build_object(
+        'ok', false,
+        'kicked', true,
+        'error', 'DEVICE_REVOKED'
+      );
+    end if;
+
     if jsonb_array_length(v_new_devices) >= 3 then
       return jsonb_build_object(
         'ok', false,
-        'error', 'تم الوصول للحد الأقصى المسموح به للأجهزة المرتبطة برمز المدرسة (3 أجهزة كحد أقصى). يمكنك إزالة جهاز قديم من الإعدادات في أحد الأجهزة المرتبطة.'
+        'error', 'تم الوصول للحد الأقصى المسموح به للأجهزة المرتبطة بالمدرسة (3 أجهزة: 1 مشرف أساسي + 2 مشرفين فرعيين). افصل جهازاً قديماً من جهاز المشرف الأساسي أولاً.'
       );
     end if;
+
+    v_is_prim := (jsonb_array_length(v_new_devices) = 0) or p_make_primary;
+    if v_is_prim or v_primary_id = '' then
+      v_primary_id := v_dev_id;
+      v_is_prim := true;
+    end if;
+
     v_new_devices := v_new_devices || jsonb_build_array(
       jsonb_build_object(
         'deviceId', v_dev_id,
         'deviceName', v_dev_name,
+        'isPrimary', v_is_prim,
+        'role', case when v_is_prim then 'primary' else 'branch' end,
         'firstLinkedAt', v_now,
         'lastSeenAt', v_now
       )
     );
   end if;
 
+  v_out_meta := jsonb_set(coalesce(p_meta, '{}'::jsonb), '{authorizedDevices}', v_new_devices, true);
+  if v_primary_id <> '' then
+    v_out_meta := jsonb_set(v_out_meta, '{primaryDeviceId}', to_jsonb(v_primary_id), true);
+  end if;
+
   return jsonb_build_object(
     'ok', true,
-    'meta', jsonb_set(coalesce(p_meta, '{}'::jsonb), '{authorizedDevices}', v_new_devices, true)
+    'meta', v_out_meta
   );
 end;
 $$;
@@ -213,7 +259,7 @@ begin
 
   if v_existing is null then
     v_merged_meta := coalesce(p_center_meta, '{}'::jsonb);
-    v_dev_res := public.qmh_register_device_in_meta(v_merged_meta, p_device_id, p_device_name);
+    v_dev_res := public.qmh_register_device_in_meta(v_merged_meta, p_device_id, p_device_name, true, true);
     if coalesce((v_dev_res->>'ok')::boolean, false) = false then
       return v_dev_res;
     end if;
@@ -226,14 +272,20 @@ begin
       return jsonb_build_object('ok', false, 'error', 'مفتاح أمان المدرسة غير مطابق — الوصول مرفوض');
     end if;
 
-    -- دمج قائمة الأجهزة وحالة التفعيل بحيث لا يُفقد التفعيل أو الأجهزة عند المزامنة من جهاز آخر
+    -- دمج قائمة الأجهزة وحالة التفعيل بحيث لا يُفقد التفعيل أو الأجهزة أو المشرف الأساسي أو أكواد الربط
     v_existing_lic := v_existing.center_meta->'license';
     v_incoming_lic := coalesce(p_center_meta, '{}'::jsonb)->'license';
 
     if p_push_master then
       v_merged_meta := coalesce(v_existing.center_meta, '{}'::jsonb) || coalesce(p_center_meta, '{}'::jsonb);
-      -- الحفاظ على قائمة الأجهزة الموجودة على الخادم دائماً
+      -- الحفاظ على قائمة الأجهزة والمشرف الأساسي وأكواد الربط الموجودة على الخادم دائماً
       v_merged_meta := jsonb_set(v_merged_meta, '{authorizedDevices}', coalesce(v_existing.center_meta->'authorizedDevices', '[]'::jsonb), true);
+      if coalesce(v_existing.center_meta->>'primaryDeviceId', '') <> '' then
+        v_merged_meta := jsonb_set(v_merged_meta, '{primaryDeviceId}', to_jsonb(v_existing.center_meta->>'primaryDeviceId'), true);
+      end if;
+      if v_existing.center_meta ? 'pendingJoinCodes' then
+        v_merged_meta := jsonb_set(v_merged_meta, '{pendingJoinCodes}', coalesce(v_existing.center_meta->'pendingJoinCodes', '[]'::jsonb), true);
+      end if;
     else
       v_merged_meta := coalesce(v_existing.center_meta, '{}'::jsonb);
     end if;
@@ -245,14 +297,14 @@ begin
       v_merged_meta := jsonb_set(v_merged_meta, '{license}', v_existing_lic, true);
     end if;
 
-    v_dev_res := public.qmh_register_device_in_meta(v_merged_meta, p_device_id, p_device_name);
+    v_dev_res := public.qmh_register_device_in_meta(v_merged_meta, p_device_id, p_device_name, false, false);
     if coalesce((v_dev_res->>'ok')::boolean, false) = false then
       return v_dev_res;
     end if;
     v_merged_meta := v_dev_res->'meta';
 
     update public.qmh_centers
-    set center_meta = v_merged_meta, updated_at = v_now
+    set center_meta = v_merged_meta, updated_at = case when p_push_master then v_now else updated_at end
     where center_code = v_code;
   end if;
 
@@ -397,8 +449,12 @@ begin
     return jsonb_build_object('ok', false, 'error', 'الرقم السري للمشرف العام غير صحيح.');
   end if;
 
-  v_dev_res := public.qmh_register_device_in_meta(v_center.center_meta, p_device_id, p_device_name);
+  -- يسمح بإعادة الدخول للأجهزة المرتبطة مسبقاً فقط؛ وأي جهاز فرعي جديد يلزمه كود ربط من جهاز المشرف الأساسي
+  v_dev_res := public.qmh_register_device_in_meta(v_center.center_meta, p_device_id, p_device_name, false, false);
   if coalesce((v_dev_res->>'ok')::boolean, false) = false then
+    if coalesce((v_dev_res->>'kicked')::boolean, false) = true then
+      return jsonb_build_object('ok', false, 'error', 'لربط جهاز مشرف فرعي جديد، يرجى الدخول باستخدام «كود الربط السريع» المُرسل من جهاز المشرف الأساسي.');
+    end if;
     return v_dev_res;
   end if;
 
@@ -432,12 +488,188 @@ end;
 $$;
 
 -- ============================================================================
--- دالة 3: إزالة جهاز قديم من قائمة الأجهزة الـ 3 المرتبطة بالمدرسة
+-- دالة 2.5: إنشاء كود ربط سريع لجهاز مشرف فرعي (من جهاز المشرف الأساسي فقط!)
 -- ============================================================================
+create or replace function public.qmh_create_join_code(
+  p_center_code text,
+  p_sync_secret text,
+  p_requester_device_id text,
+  p_branch_label text default 'مشرف فرعي'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_code text := upper(trim(coalesce(p_center_code, '')));
+  v_secret_hash text := encode(digest(coalesce(p_sync_secret, ''), 'sha256'), 'hex');
+  v_req_id text := upper(trim(coalesce(p_requester_device_id, '')));
+  v_center record;
+  v_devices jsonb;
+  v_primary_id text;
+  v_codes jsonb;
+  v_clean_codes jsonb := '[]'::jsonb;
+  v_elem jsonb;
+  v_ticket text;
+  v_now timestamptz := now();
+  v_exp timestamptz := now() + interval '48 hours';
+  v_updated_meta jsonb;
+begin
+  select * into v_center from public.qmh_centers where center_code = v_code;
+  if v_center is null or v_center.sync_secret_hash <> v_secret_hash then
+    return jsonb_build_object('ok', false, 'error', 'غير مصرح بإنشاء كود ربط لهذه المدرسة');
+  end if;
+
+  v_devices := coalesce(v_center.center_meta->'authorizedDevices', '[]'::jsonb);
+  v_primary_id := upper(trim(coalesce(v_center.center_meta->>'primaryDeviceId', '')));
+  if v_primary_id = '' and jsonb_array_length(v_devices) > 0 then
+    v_primary_id := upper(trim(coalesce(v_devices->0->>'deviceId', '')));
+  end if;
+
+  if v_primary_id <> '' and v_req_id <> '' and v_primary_id <> v_req_id then
+    return jsonb_build_object('ok', false, 'error', 'فقط جهاز المشرف الأساسي يملك صلاحية إنشاء أكواد ربط للأجهزة الفرعية.');
+  end if;
+
+  if jsonb_array_length(v_devices) >= 3 then
+    return jsonb_build_object('ok', false, 'error', 'تم الوصول للحد الأقصى (3 أجهزة). افصل أحد الأجهزة الفرعية أولاً لربط جهاز جديد.');
+  end if;
+
+  v_codes := coalesce(v_center.center_meta->'pendingJoinCodes', '[]'::jsonb);
+  if jsonb_typeof(v_codes) = 'array' then
+    for v_elem in select * from jsonb_array_elements(v_codes)
+    loop
+      if coalesce((v_elem->>'expiresAt')::timestamptz, v_now - interval '1 second') > v_now then
+        v_clean_codes := v_clean_codes || jsonb_build_array(v_elem);
+      end if;
+    end loop;
+  end if;
+
+  v_ticket := upper(substr(encode(gen_random_bytes(6), 'hex'), 1, 8));
+  v_clean_codes := v_clean_codes || jsonb_build_array(
+    jsonb_build_object(
+      'ticket', v_ticket,
+      'label', coalesce(nullif(trim(p_branch_label), ''), 'مشرف فرعي'),
+      'createdAt', v_now,
+      'expiresAt', v_exp
+    )
+  );
+
+  v_updated_meta := jsonb_set(coalesce(v_center.center_meta, '{}'::jsonb), '{pendingJoinCodes}', v_clean_codes, true);
+  if v_primary_id <> '' then
+    v_updated_meta := jsonb_set(v_updated_meta, '{primaryDeviceId}', to_jsonb(v_primary_id), true);
+  end if;
+
+  update public.qmh_centers set center_meta = v_updated_meta, updated_at = v_now where center_code = v_code;
+
+  return jsonb_build_object(
+    'ok', true,
+    'ticket', v_ticket,
+    'label', coalesce(nullif(trim(p_branch_label), ''), 'مشرف فرعي'),
+    'expiresAt', v_exp,
+    'primaryDeviceId', v_primary_id
+  );
+end;
+$$;
+
+-- ============================================================================
+-- دالة 2.6: دخول مشرف فرعي (جهاز إضافي) بكود الربط السريع بدون أي إعدادات
+-- ============================================================================
+create or replace function public.qmh_join_with_code(
+  p_center_code text,
+  p_join_ticket text,
+  p_device_id text,
+  p_device_name text default 'جهاز مشرف فرعي'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_code text := upper(trim(coalesce(p_center_code, '')));
+  v_ticket text := upper(trim(coalesce(p_join_ticket, '')));
+  v_center record;
+  v_codes jsonb;
+  v_remaining jsonb := '[]'::jsonb;
+  v_elem jsonb;
+  v_matched jsonb := null;
+  v_now timestamptz := now();
+  v_final_name text;
+  v_meta_clean jsonb;
+  v_dev_res jsonb;
+  v_updated_meta jsonb;
+begin
+  select * into v_center from public.qmh_centers where center_code = v_code;
+  if v_center is null then
+    return jsonb_build_object('ok', false, 'error', 'كود الربط غير صالح أو المدرسة غير موجودة في السحابة.');
+  end if;
+
+  v_codes := coalesce(v_center.center_meta->'pendingJoinCodes', '[]'::jsonb);
+  if jsonb_typeof(v_codes) = 'array' then
+    for v_elem in select * from jsonb_array_elements(v_codes)
+    loop
+      if upper(coalesce(v_elem->>'ticket', '')) = v_ticket
+         and coalesce((v_elem->>'expiresAt')::timestamptz, v_now - interval '1 second') > v_now
+         and v_matched is null then
+        v_matched := v_elem;
+      elsif coalesce((v_elem->>'expiresAt')::timestamptz, v_now - interval '1 second') > v_now then
+        v_remaining := v_remaining || jsonb_build_array(v_elem);
+      end if;
+    end loop;
+  end if;
+
+  if v_matched is null then
+    return jsonb_build_object('ok', false, 'error', 'كود الربط منتهي الصلاحية أو استُخدم مسبقاً — اطلب كود ربط جديد من جهاز المشرف الأساسي.');
+  end if;
+
+  v_final_name := coalesce(nullif(trim(p_device_name), ''), nullif(trim(coalesce(v_matched->>'label', '')), ''), 'جهاز مشرف فرعي');
+  v_meta_clean := jsonb_set(coalesce(v_center.center_meta, '{}'::jsonb), '{pendingJoinCodes}', v_remaining, true);
+
+  v_dev_res := public.qmh_register_device_in_meta(v_meta_clean, p_device_id, v_final_name, true, false);
+  if coalesce((v_dev_res->>'ok')::boolean, false) = false then
+    return v_dev_res;
+  end if;
+
+  v_updated_meta := v_dev_res->'meta';
+  update public.qmh_centers set center_meta = v_updated_meta, updated_at = v_now where center_code = v_code;
+
+  return jsonb_build_object(
+    'ok', true,
+    'centerCode', v_code,
+    'syncSecret', v_center.sync_secret,
+    'deviceRole', 'branch',
+    'serverTime', v_now,
+    'centerMeta', v_updated_meta,
+    'classes', coalesce((
+      select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'grade', grade, 'className', class_name, 'active', active))
+      from public.qmh_classes where center_code = v_code
+    ), '[]'::jsonb),
+    'staff', coalesce((
+      select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'phone', phone, 'jobTitle', job_title, 'pin', pin, 'classIds', class_ids, 'circleIds', class_ids, 'active', active))
+      from public.qmh_staff where center_code = v_code and job_title <> 'parent' and id not like 'par_%'
+    ), '[]'::jsonb),
+    'students', coalesce((
+      select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'nationalId', national_id, 'grade', grade, 'className', class_name, 'classId', class_id, 'circleId', class_id, 'guardianPhone', guardian_phone, 'notes', notes, 'active', active))
+      from public.qmh_students where center_code = v_code
+    ), '[]'::jsonb),
+    'pointLogs', coalesce((
+      select jsonb_agg(jsonb_build_object('id', id, 'studentId', student_id, 'classId', class_id, 'circleId', class_id, 'date', log_date, 'criteriaId', criteria_id, 'criteriaName', criteria_name, 'ruleType', rule_type, 'points', points, 'note', note, 'recordedBy', recorded_by, 'recordedByRole', recorded_by_role, 'createdAt', created_at, 'updatedAt', updated_at))
+      from public.qmh_point_logs where center_code = v_code
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+-- ============================================================================
+-- دالة 3: فصل وإخراج جهاز فرعي (بصلاحية المشرف الأساسي فقط!)
+-- ============================================================================
+drop function if exists public.qmh_remove_device(text, text, text);
 create or replace function public.qmh_remove_device(
   p_center_code text,
   p_sync_secret text,
-  p_target_device_id text
+  p_target_device_id text,
+  p_requester_device_id text default ''
 )
 returns jsonb
 language plpgsql
@@ -448,7 +680,10 @@ declare
   v_code text := upper(trim(coalesce(p_center_code, '')));
   v_secret_hash text := encode(digest(coalesce(p_sync_secret, ''), 'sha256'), 'hex');
   v_target text := upper(trim(coalesce(p_target_device_id, '')));
+  v_req text := upper(trim(coalesce(p_requester_device_id, '')));
   v_center record;
+  v_devices jsonb;
+  v_primary_id text;
   v_filtered jsonb;
   v_updated_meta jsonb;
 begin
@@ -457,14 +692,28 @@ begin
     return jsonb_build_object('ok', false, 'error', 'غير مصرح بتنفيذ هذه العملية');
   end if;
 
+  v_devices := coalesce(v_center.center_meta->'authorizedDevices', '[]'::jsonb);
+  v_primary_id := upper(trim(coalesce(v_center.center_meta->>'primaryDeviceId', '')));
+  if v_primary_id = '' and jsonb_array_length(v_devices) > 0 then
+    v_primary_id := upper(trim(coalesce(v_devices->0->>'deviceId', '')));
+  end if;
+
+  if v_primary_id <> '' and v_req <> '' and v_req <> v_primary_id then
+    return jsonb_build_object('ok', false, 'error', 'فقط جهاز المشرف الأساسي يملك صلاحية فصل وإخراج الأجهزة الفرعية.');
+  end if;
+
+  if v_target = v_primary_id then
+    return jsonb_build_object('ok', false, 'error', 'لا يمكن حذف أو فصل جهاز المشرف الأساسي.');
+  end if;
+
   select coalesce(jsonb_agg(x), '[]'::jsonb) into v_filtered
-  from jsonb_array_elements(coalesce(v_center.center_meta->'authorizedDevices', '[]'::jsonb)) as x
+  from jsonb_array_elements(v_devices) as x
   where upper(coalesce(x->>'deviceId', '')) <> v_target;
 
   v_updated_meta := jsonb_set(coalesce(v_center.center_meta, '{}'::jsonb), '{authorizedDevices}', v_filtered, true);
   update public.qmh_centers set center_meta = v_updated_meta, updated_at = now() where center_code = v_code;
 
-  return jsonb_build_object('ok', true, 'authorizedDevices', v_filtered);
+  return jsonb_build_object('ok', true, 'authorizedDevices', v_filtered, 'primaryDeviceId', v_primary_id);
 end;
 $$;
 
@@ -755,7 +1004,9 @@ $$;
 -- منح صلاحية استدعاء الدوال الآمنة فقط لدور anon
 grant execute on function public.qmh_supervisor_sync(text, text, text, text, jsonb, jsonb, jsonb, jsonb, jsonb, boolean) to anon, authenticated;
 grant execute on function public.qmh_admin_device_login(text, text, text, text) to anon, authenticated;
-grant execute on function public.qmh_remove_device(text, text, text) to anon, authenticated;
+grant execute on function public.qmh_create_join_code(text, text, text, text) to anon, authenticated;
+grant execute on function public.qmh_join_with_code(text, text, text, text) to anon, authenticated;
+grant execute on function public.qmh_remove_device(text, text, text, text) to anon, authenticated;
 grant execute on function public.qmh_mobile_login(text, text) to anon, authenticated;
 grant execute on function public.qmh_mobile_sync(text, text, jsonb) to anon, authenticated;
 grant execute on function public.qmh_cloud_fingerprint(text) to anon, authenticated;
