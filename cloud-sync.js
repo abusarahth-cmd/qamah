@@ -261,9 +261,11 @@
   }
 
   function isPrimaryDevice(center) {
+    if (!center) return true;
+    if (center.deviceRole === 'branch') return false;
     const dev = getDeviceMeta();
     const myId = String(dev.deviceId || '').toUpperCase();
-    if (!myId || !center) return true;
+    if (!myId) return center.deviceRole !== 'branch';
     const prim = String(center.primaryDeviceId || '').toUpperCase();
     if (prim) return prim === myId;
     const devs = Array.isArray(center.authorizedDevices) ? center.authorizedDevices : [];
@@ -455,6 +457,10 @@
       }
       if (result.centerMeta.primaryDeviceId) {
         state.center.primaryDeviceId = result.centerMeta.primaryDeviceId;
+        const myIdUp = String(dev.deviceId || '').toUpperCase();
+        if (myIdUp) {
+          state.center.deviceRole = (String(result.centerMeta.primaryDeviceId).toUpperCase() === myIdUp) ? 'primary' : 'branch';
+        }
       }
       if (result.centerMeta.license) {
         state.center.cloudLicense = result.centerMeta.license;

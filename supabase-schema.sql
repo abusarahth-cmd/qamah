@@ -272,6 +272,22 @@ begin
       return jsonb_build_object('ok', false, 'error', 'مفتاح أمان المدرسة غير مطابق — الوصول مرفوض');
     end if;
 
+    -- منع الأجهزة الفرعية على مستوى الخادم من مسح جميع بيانات المدرسة وتهيئة السحابة
+    if p_push_master then
+      declare
+        v_prim_chk text := upper(trim(coalesce(v_existing.center_meta->>'primaryDeviceId', coalesce(v_existing.center_meta->'authorizedDevices'->0->>'deviceId', ''))));
+        v_req_chk text := upper(trim(coalesce(p_device_id, '')));
+      begin
+        if v_prim_chk <> '' and v_req_chk <> '' and v_req_chk <> v_prim_chk
+           and jsonb_array_length(coalesce(p_students, '[]'::jsonb)) = 0
+           and jsonb_array_length(coalesce(p_classes, '[]'::jsonb)) = 0
+           and coalesce(p_center_meta->'clearedAt'->>'all', '') <> ''
+           and coalesce(p_center_meta->'clearedAt'->>'all', '') <> coalesce(v_existing.center_meta->'clearedAt'->>'all', '') then
+          return jsonb_build_object('ok', false, 'error', 'مسح جميع البيانات وتهيئة البرنامج (محلياً وسحابياً) محصور في جهاز المشرف الأساسي فقط.');
+        end if;
+      end;
+    end if;
+
     -- دمج قائمة الأجهزة وحالة التفعيل بحيث لا يُفقد التفعيل أو الأجهزة أو المشرف الأساسي أو أكواد الربط
     v_existing_lic := v_existing.center_meta->'license';
     v_incoming_lic := coalesce(p_center_meta, '{}'::jsonb)->'license';
@@ -409,7 +425,7 @@ begin
   return jsonb_build_object(
     'ok', true,
     'serverTime', v_now,
-    'centerMeta', v_merged_meta,
+    'centerMeta', (v_merged_meta - 'pendingJoinCodes'),
     'classes', v_classes_out,
     'staff', v_staff_out,
     'students', v_students_out,
@@ -640,7 +656,7 @@ begin
     'syncSecret', v_center.sync_secret,
     'deviceRole', 'branch',
     'serverTime', v_now,
-    'centerMeta', v_updated_meta,
+    'centerMeta', (v_updated_meta - 'pendingJoinCodes'),
     'classes', coalesce((
       select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'grade', grade, 'className', class_name, 'active', active))
       from public.qmh_classes where center_code = v_code

@@ -1,14 +1,14 @@
-const CACHE_NAME = 'qamah-pwa-v9';
+const CACHE_NAME = 'qamah-pwa-v10';
 const ASSETS = [
   './',
   './index.html',
-  './mobile-app.js?v=9',
+  './mobile-app.js?v=10',
   './mobile-app.js',
-  './manifest.json?v=9',
+  './manifest.json?v=10',
   './manifest.json',
-  './icon.png?v=9',
+  './icon.png?v=10',
   './icon.png',
-  './apple-touch-icon.png?v=9',
+  './apple-touch-icon.png?v=10',
   './apple-touch-icon.png'
 ];
 
