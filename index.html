@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 8)</title>
+    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 9)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -654,7 +654,7 @@
             <div style="text-align:center;">
                 <img src="icon.png" alt="الصعود للقمة" style="width:78px;height:78px;border-radius:18px;border:2px solid #fbbf24;margin-bottom:0.75rem;box-shadow:0 6px 20px rgba(251,191,36,0.35);">
                 <h1 style="font-size:1.6rem;font-weight:900;color:#fff;">مرحباً بك في برنامج الصعود للقمة</h1>
-                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 8</p>
+                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 9</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -798,7 +798,7 @@
         <div class="sidebar-footer">
             <button type="button" id="btn-sidebar-version" class="sidebar-version-btn" onclick="handleSidebarVersionClick()" title="اضغط للتحقق من التحديثات الجديدة الآن">
                 <i id="sidebar-version-icon" class="fas fa-code-branch" style="color:#fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 8 (v8)</span>
+                <span id="sidebar-app-version">الإصدار 9 (v9)</span>
             </button>
             <button type="button" id="btn-sidebar-update-check" onclick="handleSidebarVersionClick()" title="التحقق من وجود تحديثات جديدة" style="background:rgba(255,255,255,0.14);color:#fff;border:1px solid rgba(251,191,36,0.45);border-radius:6px;padding:3px 8px;font-size:0.74rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
                 <i id="sidebar-update-spin-icon" class="fas fa-sync-alt"></i> <span id="sidebar-update-btn-label">تحديث</span>
@@ -1447,6 +1447,10 @@
                                         <input type="text" id="new-branch-label" class="form-control" style="flex:1;min-width:140px;padding:0.38rem 0.6rem;font-size:0.8rem;" placeholder="مسمى الجهاز الفرعي (مثل: جهاز الوكيل)">
                                         <button type="button" id="btn-create-branch-code" class="btn btn-sm btn-gold-sm" onclick="generateBranchJoinCodeUi()"><i class="fas fa-paper-plane"></i> إنشاء وإرسال كود ربط</button>
                                     </div>
+                                    <div style="margin-top:0.45rem;background:#fffbeb;border:1px solid #fde68a;border-radius:0.55rem;padding:0.45rem 0.6rem;font-size:0.73rem;color:#78350f;font-weight:700;line-height:1.6;">
+                                        <i class="fas fa-info-circle" style="color:#d97706;"></i>
+                                        <strong>ملاحظة مهمة للمدارس التي أنشأت سحابتها سابقاً:</strong> لتفعيل دوال إنشاء أكواد الربط (<code dir="ltr">qmh_create_join_code</code> و<code dir="ltr">qmh_join_with_code</code>) والفصل الفوري (<code dir="ltr">qmh_remove_device</code>) على سحابة Supabase القائمة، انسخ كود SQL المحدّث من زر «الشرح المفصل + كود SQL» وشغّله مرة واحدة في <strong dir="ltr">SQL Editor</strong> في Supabase.
+                                    </div>
                                 </div>
 
                                 <!-- تنبيه يظهر للأجهزة الفرعية فقط -->
@@ -1556,9 +1560,9 @@
                     <div class="card" style="border-right:4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color:#0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 8 (v8)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 9 (v9)</span>
                         </div>
-                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 8 (v8)</div>
+                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 9 (v9)</div>
                         <div id="updater-settings-progress-wrap" style="display:none;margin-bottom:0.8rem;">
                             <div style="display:flex;justify-content:space-between;font-size:0.8rem;font-weight:700;color:#0369a1;margin-bottom:0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -1623,6 +1627,10 @@
                             <li style="margin-bottom:0.5rem;"><strong>عرض شاشة التميز على شاشات المدرسة:</strong> افتح تبويب «شاشة التميز» واضغط <em>عرض على كامل الشاشة</em> لتعرض أوائل 20 طالباً بتحديث مباشر فوري كل 3 ثوانٍ مع إمكانية التصغير والعودة للقوائم بأي وقت.</li>
                             <li><strong>العمل من أكثر من جهاز (مشرف أساسي + حتى مشرفَين فرعيين بدون إعدادات):</strong> أول جهاز يربط سحابة المدرسة يُعتمد تلقائياً كـ <em>مشرف أساسي</em>، ويمكنه من الإعدادات إنشاء <strong>كود ربط سريع</strong> وإرساله للجهاز الثاني أو الثالث؛ فيلصق المشرف الفرعي الكود فقط في شاشة الدخول (<em>مشرف فرعي — كود ربط</em>) فيرتبط الجهاز ويجلب البيانات والتفعيل تلقائياً بدون أي إعدادات، ويملك المشرف الأساسي وحده صلاحية فصل وإخراج أي جهاز فرعي فوراً.</li>
                         </ol>
+                        <div style="margin-top:0.85rem;background:#fffbeb;border:1.5px solid #fde68a;border-right:4px solid #d97706;border-radius:0.8rem;padding:0.8rem 1rem;font-size:0.83rem;color:#78350f;font-weight:700;line-height:1.75;">
+                            <i class="fas fa-exclamation-circle" style="color:#d97706;"></i>
+                            <strong>توضيح وملاحظة مهمة للمدارس التي أنشأت سحابتها سابقاً:</strong> لتفعيل دوال إنشاء أكواد الربط (<code dir="ltr">qmh_create_join_code</code> و<code dir="ltr">qmh_join_with_code</code>) والفصل الفوري (<code dir="ltr">qmh_remove_device</code>) على سحابة Supabase القائمة، انسخ كود SQL المحدّث من زر <strong>«الشرح المفصل + كود SQL»</strong> داخل الإعدادات وشغّله مرة واحدة في <strong dir="ltr">SQL Editor</strong> في Supabase.
+                        </div>
                     </div>
                 </div>
             </section>
@@ -2147,6 +2155,12 @@
                             • بعد التفعيل، أي رابط واتساب أو باركود (QR) ترسله للمعلمين ومنسوبي المدرسة أو أولياء الأمور سيحمل تلقائياً بيانات سحابتكم الخاصة.
                         </li>
                     </ol>
+
+                    <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-right:4px solid #1d4ed8;border-radius:0.85rem;padding:0.85rem 1rem;margin-bottom:0.95rem;color:#1e3a8a;font-size:0.83rem;font-weight:700;line-height:1.8;">
+                        <i class="fas fa-sync-alt" style="color:#1d4ed8;"></i>
+                        <strong>توضيح وملاحظة مهمة للمدارس التي أنشأت سحابتها سابقاً:</strong>
+                        لتفعيل دوال إنشاء أكواد الربط (<code dir="ltr">qmh_create_join_code</code> و<code dir="ltr">qmh_join_with_code</code>) والفصل الفوري (<code dir="ltr">qmh_remove_device</code>) على سحابة Supabase القائمة، انسخ كود SQL المحدّث من زر <strong>«الشرح المفصل + كود SQL»</strong> داخل الإعدادات وشغّله مرة واحدة في <strong dir="ltr">SQL Editor</strong> في Supabase.
+                    </div>
 
                     <div style="background:#fef2f2;border:1.5px solid #fca5a5;border-radius:0.85rem;padding:0.9rem 1.05rem;margin-bottom:0.95rem;color:#7f1d1d;">
                         <h4 style="font-size:0.92rem;font-weight:900;color:#991b1b;margin-bottom:0.4rem;"><i class="fas fa-exclamation-triangle" style="color:#dc2626;"></i> توضيح مهم جداً عن السحابة المجانية (الامتلاء والتوقف المؤقت):</h4>
