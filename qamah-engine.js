@@ -1318,7 +1318,7 @@
     const logo = document.getElementById('exc-screen-logo');
     if (logo) logo.src = appData.center.logo || 'icon.png';
     const titleEl = document.getElementById('exc-screen-title');
-    if (titleEl) titleEl.textContent = `${appData.center.name || 'الصعود للقمة'} — لوحة ${T.knights} (الأوائل 20)`;
+    if (titleEl) titleEl.textContent = `${appData.center.name || 'الصعود للقمة'} — لوحة ${T.knights}`;
     const schEl = document.getElementById('exc-screen-school');
     if (schEl) schEl.textContent = appData.center.organization || 'المدرسة';
     const hijriEl = document.getElementById('exc-screen-hijri');
@@ -1335,6 +1335,7 @@
       if (Array.from(gSel.options).some((o) => o.value === prev)) gSel.value = prev;
     }
 
+    // الأوائل الثلاثة على المنصة + 5 أعمدة × 8 طلاب = 40 طالباً بالأسفل (الإجمالي 43)
     const filterVal = gSel ? gSel.value : 'all';
     const list = (appData.students || []).filter((s) => {
       if (filterVal === 'all') return true;
@@ -1344,7 +1345,7 @@
     }).map((s) => ({
       student: s,
       stats: getStudentPointStats(s.id)
-    })).sort((a, b) => b.stats.net - a.stats.net || a.student.name.localeCompare(b.student.name, 'ar')).slice(0, 20);
+    })).sort((a, b) => b.stats.net - a.stats.net || a.student.name.localeCompare(b.student.name, 'ar')).slice(0, 43);
 
     const podiumArea = document.getElementById('exc-podium-area');
     const restArea = document.getElementById('exc-rest-area');
@@ -1361,8 +1362,8 @@
     const getDeltaBadge = (stId, net) => {
       if (!lastScreenScores.has(stId)) return { cls: '', html: '' };
       const diff = net - lastScreenScores.get(stId);
-      if (diff > 0) return { cls: 'delta-up', html: `<span style="background:#10b981;color:#fff;padding:1px 7px;border-radius:999px;font-size:0.74rem;font-weight:900;margin-right:4px;">▲ +${diff}</span>` };
-      if (diff < 0) return { cls: 'delta-down', html: `<span style="background:#ef4444;color:#fff;padding:1px 7px;border-radius:999px;font-size:0.74rem;font-weight:900;margin-right:4px;">▼ ${diff}</span>` };
+      if (diff > 0) return { cls: 'delta-up', html: `<span style="background:#10b981;color:#fff;padding:1px 5px;border-radius:999px;font-size:0.68rem;font-weight:900;margin-right:3px;">▲ +${diff}</span>` };
+      if (diff < 0) return { cls: 'delta-down', html: `<span style="background:#ef4444;color:#fff;padding:1px 5px;border-radius:999px;font-size:0.68rem;font-weight:900;margin-right:3px;">▼ ${diff}</span>` };
       return { cls: '', html: '' };
     };
 
@@ -1382,29 +1383,47 @@
         <div class="podium-card rank-${p.rank} ${d.cls}">
           <div class="podium-crown">${p.crown}</div>
           <span class="podium-rank-tag" style="background:${p.tagBg};color:${p.tagCol};">${p.label}</span>
-          <div class="podium-name">${escapeHtml(st.name)} ${d.html}</div>
+          <div class="podium-name" title="${escapeHtml(st.name)}">${escapeHtml(st.name)} ${d.html}</div>
           <div class="podium-class">${escapeHtml(getStudentClassLabel(st))}</div>
-          <div class="podium-score"><i class="fas fa-star" style="color:#fbbf24;font-size:1rem;"></i> ${p.item.stats.net} <span style="font-size:0.78rem;font-weight:700;color:#fef3c7;">نقطة</span></div>
+          <div class="podium-score"><i class="fas fa-star" style="color:#fbbf24;font-size:0.95rem;"></i> ${p.item.stats.net} <span style="font-size:0.74rem;font-weight:700;color:#fef3c7;">نقطة</span></div>
         </div>`;
     }).join('');
 
-    const rest = list.slice(3, 20);
-    restArea.innerHTML = rest.map((item, i) => {
-      const rank = i + 4;
-      const st = item.student;
-      const d = getDeltaBadge(st.id, item.stats.net);
-      return `
-        <div class="exc-row-card ${d.cls}">
-          <div style="display:flex;align-items:center;gap:0.65rem;min-width:0;">
-            <div class="exc-row-rank">${rank}</div>
-            <div style="min-width:0;">
-              <div style="font-weight:900;font-size:0.96rem;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(st.name)} ${d.html}</div>
-              <div style="font-size:0.76rem;color:#93c5fd;font-weight:700;">${escapeHtml(getStudentClassLabel(st))}</div>
+    // توزيع البقية (من المركز 4 إلى 43) على 5 أعمدة، كل عمود فيه 8 طلاب فقط
+    const rest = list.slice(3, 43);
+    const colHtmlArr = [];
+    for (let colIdx = 0; colIdx < 5; colIdx++) {
+      const startOffset = colIdx * 8;
+      const colItems = rest.slice(startOffset, startOffset + 8);
+      if (colItems.length === 0) continue;
+      const rankFrom = startOffset + 4;
+      const rankTo = startOffset + 3 + colItems.length;
+      const rowsHtml = colItems.map((item, rIdx) => {
+        const rank = rankFrom + rIdx;
+        const st = item.student;
+        const d = getDeltaBadge(st.id, item.stats.net);
+        return `
+          <div class="exc-row-card ${d.cls}" title="${escapeHtml(st.name)} — ${escapeHtml(getStudentClassLabel(st))}">
+            <div style="display:flex;align-items:center;gap:0.42rem;min-width:0;flex:1;">
+              <div class="exc-row-rank">${rank}</div>
+              <div class="exc-row-info">
+                <div class="exc-row-name">${escapeHtml(st.name)} ${d.html}</div>
+                <div class="exc-row-sub">${escapeHtml(getStudentClassLabel(st))}</div>
+              </div>
             </div>
+            <div class="exc-row-pts">${item.stats.net}</div>
+          </div>`;
+      }).join('');
+      colHtmlArr.push(`
+        <div class="exc-col-panel">
+          <div class="exc-col-header">
+            <i class="fas fa-award" style="color:#fbbf24;"></i>
+            <span>المراكز ${rankFrom} – ${rankTo}</span>
           </div>
-          <div class="exc-row-pts">${item.stats.net}</div>
-        </div>`;
-    }).join('');
+          ${rowsHtml}
+        </div>`);
+    }
+    restArea.innerHTML = colHtmlArr.join('');
 
     // تحديث ذاكرة النقاط للمقارنة اللحظية القادمة
     const nextScores = new Map();
@@ -4028,7 +4047,7 @@
   function renderUpdaterState(st) {
     if (!st) return;
     lastUpdaterState = st;
-    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 10 (v10)';
+    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 11 (v11)';
     const sbVer = document.getElementById('sidebar-app-version');
     const sbBtn = document.getElementById('btn-sidebar-version');
     const sbSpin = document.getElementById('sidebar-update-spin-icon');

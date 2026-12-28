@@ -8,18 +8,18 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="الصعود للقمة">
   <title>الصعود للقمة — تطبيق المدرسة</title>
-  <link id="dynamic-manifest-link" rel="manifest" href="manifest.json?v=10">
-  <link rel="icon" type="image/png" sizes="512x512" href="icon.png?v=10">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=10">
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=10">
-  <link rel="apple-touch-icon" sizes="512x512" href="icon.png?v=10">
+  <link id="dynamic-manifest-link" rel="manifest" href="manifest.json?v=11">
+  <link rel="icon" type="image/png" sizes="512x512" href="icon.png?v=11">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=11">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=11">
+  <link rel="apple-touch-icon" sizes="512x512" href="icon.png?v=11">
   <script>
     (function () {
       try {
         var href = window.location.href;
         var base = new URL('./', href).href;
-        var icon512 = new URL('icon.png?v=10', base).href;
-        var icon180 = new URL('apple-touch-icon.png?v=10', base).href;
+        var icon512 = new URL('icon.png?v=11', base).href;
+        var icon180 = new URL('apple-touch-icon.png?v=11', base).href;
         var q = new URLSearchParams(window.location.search);
         var roleHint = q.get('role');
         var pn = (q.get('pn') || 'الصعود للقمة').trim();
@@ -285,7 +285,7 @@
         إعدادات اتصال السحابة الخاصة بالمدرسة
       </div>
       <div style="margin-top:0.85rem;">
-        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 10 (v10)</span>
+        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 11 (v11)</span>
       </div>
     </div>
   </section>
@@ -313,7 +313,7 @@
 
       <div class="header-meta-strip">
         <span id="m-role-pill" class="role-tag-pill"><i class="fas fa-user"></i> المستخدم</span>
-        <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 10 (v10)</span>
+        <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 11 (v11)</span>
       </div>
 
       <div class="header-controls" id="m-header-controls">
@@ -362,6 +362,6 @@
   </section>
 
   <div id="m-toast"></div>
-  <script src="mobile-app.js?v=10"></script>
+  <script src="mobile-app.js?v=11"></script>
 </body>
 </html>
