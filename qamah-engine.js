@@ -461,9 +461,18 @@
   }
   window.showToast = showToast;
 
+  let modalStackZ = 9750;
   function openModal(id) {
     const el = document.getElementById(id);
-    if (el) el.classList.add('open');
+    if (!el) return;
+    if (id !== 'modal-app-dialog') {
+      const openModals = document.querySelectorAll('.modal-backdrop.open');
+      if (openModals.length > 0) {
+        modalStackZ = Math.min(11400, modalStackZ + 10);
+        el.style.zIndex = String(modalStackZ);
+      }
+    }
+    el.classList.add('open');
   }
   window.openModal = openModal;
 
@@ -4047,7 +4056,7 @@
   function renderUpdaterState(st) {
     if (!st) return;
     lastUpdaterState = st;
-    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 11 (v11)';
+    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 12 (v12)';
     const sbVer = document.getElementById('sidebar-app-version');
     const sbBtn = document.getElementById('btn-sidebar-version');
     const sbSpin = document.getElementById('sidebar-update-spin-icon');

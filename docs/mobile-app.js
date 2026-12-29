@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 11 (v11)';
+  const APP_VERSION_LABEL = 'الإصدار 12 (v12)';
   const SESSION_KEY = 'qamah_mobile_session_v1';
   const SAVED_CREDS_KEY = 'qamah_mobile_saved_creds_v1';
   const PENDING_KEY = 'qamah_mobile_pending_v1';
@@ -187,8 +187,8 @@
       if (on) startParams.set('on', on);
       if (genderHint) startParams.set('g', genderHint);
       const fullStartUrl = startParams.toString() ? `${base}?${startParams.toString()}` : window.location.href;
-      const icon512 = new URL('icon.png?v=11', base).href;
-      const icon180 = new URL('apple-touch-icon.png?v=11', base).href;
+      const icon512 = new URL('icon.png?v=12', base).href;
+      const icon180 = new URL('apple-touch-icon.png?v=12', base).href;
       const title = (pn || 'الصعود للقمة').trim();
       const isParent = roleHint === 'parent';
       const manifestObj = {
