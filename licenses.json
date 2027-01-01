@@ -1,6 +1,15 @@
 {
   "program": "qamah",
-  "updatedAt": "2026-12-28T10:52:38.554Z",
-  "activated": [],
-  "devices": {}
+  "updatedAt": "2027-01-01T10:24:53.924Z",
+  "activated": [
+    "SCH-AA8E-8B16"
+  ],
+  "devices": {
+    "SCH-AA8E-8B16": {
+      "status": "active",
+      "note": "جهازي المنزل",
+      "activatedAt": "2027-01-01T10:24:53.924Z",
+      "updatedAt": "2027-01-01T10:24:53.924Z"
+    }
+  }
 }
