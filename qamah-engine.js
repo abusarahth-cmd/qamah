@@ -3613,7 +3613,7 @@
       const deadLogs = (appData.pointLogs || []).filter((p) => p && typeof p.note === 'string' && p.note.startsWith('REV:')).length;
       const lastPing = localStorage.getItem('qamah_cloud_last_keepalive_v1');
       const pingTxt = lastPing ? ` • آخر تنشيط: ${new Date(lastPing).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })}` : '';
-      el.textContent = `الحجم التقديري على السحابة: ${sizeStr} من 500MB (${totalLogs} حركة نقاط${deadLogs > 0 ? `، منها ${deadLogs} ملغاة قابلة للتنظيف` : ''} • الشعار: ${logoKb}KB)${pingTxt} — المزامنة الذكية الموفرة لباقة 5GB مفعّلة ✓`;
+      el.textContent = `الحجم التقديري على السحابة: ${sizeStr} من 500MB (${totalLogs} حركة نقاط${deadLogs > 0 ? `، منها ${deadLogs} ملغاة قابلة للتنظيف` : ''} • الشعار: ${logoKb}KB)${pingTxt} — المزامنة التراكمية الخفيفة (Delta Sync) مفعّلة ✓`;
     } catch (e) {}
   }
 
@@ -3745,7 +3745,10 @@
         s: appData.students.length, t: appData.teachers.length,
         p: appData.pointLogs.map((x) => `${x.id}:${x.points}:${x.note || ''}:${x.updatedAt || ''}`)
       });
-      const res = await window.QamahCloud.syncSupervisor(appData, { pushMaster: pushMaster !== false });
+      const useDelta = (pushMaster === false && !showToastMsg && typeof window.QamahCloud.syncSupervisorDelta === 'function');
+      const res = useDelta
+        ? await window.QamahCloud.syncSupervisorDelta(appData)
+        : await window.QamahCloud.syncSupervisor(appData, { pushMaster: pushMaster !== false });
       if (res && res.success) {
         saveData(true);
         updateCloudStatusIndicators('متزامن سحابياً ✓', 'badge-success');
@@ -3817,7 +3820,7 @@
       if (lockEl && !lockEl.classList.contains('hidden')) return;
 
       const isLiveScreen = Boolean(document.getElementById('tab-excellence-screen') && document.getElementById('tab-excellence-screen').classList.contains('active'));
-      const minGapMs = isLiveScreen ? 5500 : 18000;
+      const minGapMs = isLiveScreen ? 4000 : 15000;
       if (Date.now() - lastAutoPullMs < minGapMs) return;
       lastAutoPullMs = Date.now();
 
@@ -4064,7 +4067,7 @@
   function renderUpdaterState(st) {
     if (!st) return;
     lastUpdaterState = st;
-    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 13 (v13)';
+    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 14 (v14)';
     const sbVer = document.getElementById('sidebar-app-version');
     const sbBtn = document.getElementById('btn-sidebar-version');
     const sbSpin = document.getElementById('sidebar-update-spin-icon');

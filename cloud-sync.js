@@ -513,6 +513,7 @@
     state.center.lastSyncAt = nowIso;
     state.syncMeta = state.syncMeta || {};
     state.syncMeta.lastServerPullAt = nowIso;
+    state.syncMeta.lastDeltaPullAt = nowIso;
     state.syncMeta.pendingCount = 0;
 
     return {
@@ -522,6 +523,100 @@
       authorizedDevices: state.center.authorizedDevices || [],
       message: 'تمت المزامنة السحابية بنجاح'
     };
+  }
+
+  let deltaRpcAvailable = true;
+
+  // المزامنة التراكمية الخفيفة للمشرف العام وشاشة التميز (تسحب الحركات الجديدة فقط ~300 بايت)
+  async function syncSupervisorDelta(state) {
+    const cfg = getConfig(state && state.center);
+    if (!cfg.configured) {
+      return { success: false, code: 'NOT_CONFIGURED', message: 'السحابة غير مهيأة.' };
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { success: false, code: 'OFFLINE', message: 'لا يوجد اتصال بالإنترنت.' };
+    }
+
+    const since = state && state.syncMeta && state.syncMeta.lastDeltaPullAt;
+    if (!deltaRpcAvailable || !since) {
+      return await syncSupervisor(state, { pushMaster: false });
+    }
+
+    const center = state.center;
+    const dev = getDeviceMeta();
+    try {
+      const result = await callRpc(cfg, 'qmh_supervisor_delta_pull', {
+        p_center_code: center.centerCode,
+        p_sync_secret: center.syncSecret,
+        p_device_id: dev.deviceId,
+        p_device_name: dev.deviceName,
+        p_since: since
+      });
+
+      if (!result || result.ok === false) {
+        if (result && (result.kicked === true || result.error === 'DEVICE_REVOKED')) {
+          return {
+            success: false,
+            code: 'DEVICE_REVOKED',
+            kicked: true,
+            message: 'تم فصل وإخراج هذا الجهاز من قبل المشرف الأساسي — للدخول مجدداً اطلب كود ربط جديد من جهاز المشرف الأساسي.'
+          };
+        }
+        return { success: false, code: 'RPC_ERROR', message: (result && result.error) || 'فشل المزامنة التراكمية' };
+      }
+
+      if (Array.isArray(result.authorizedDevices)) state.center.authorizedDevices = result.authorizedDevices;
+      if (result.primaryDeviceId) {
+        state.center.primaryDeviceId = result.primaryDeviceId;
+        const myIdUp = String(dev.deviceId || '').toUpperCase();
+        if (myIdUp) state.center.deviceRole = (String(result.primaryDeviceId).toUpperCase() === myIdUp) ? 'primary' : 'branch';
+      }
+      if (result.license) {
+        state.center.cloudLicense = result.license;
+        try {
+          if (global.LicenseGuard && typeof global.LicenseGuard.applyCloudLicense === 'function') {
+            global.LicenseGuard.applyCloudLicense(result.license, state.center.centerCode, state.center.authorizedDevices || []);
+          }
+        } catch (e) {}
+      }
+
+      // إذا تغيرت البيانات الأساسية على جهاز مشرف آخر (طلاب/معلمون/إعدادات/مسح) نجري سحباً كاملاً مرة واحدة
+      if (result.needsFullMasterSync) {
+        return await syncSupervisor(state, { pushMaster: false });
+      }
+
+      const effectiveCleared = result.clearedAt || (center && center.clearedAt) || {};
+      if (result.clearedAt) state.center.clearedAt = result.clearedAt;
+      const incomingLogs = Array.isArray(result.pointLogs) ? result.pointLogs : [];
+      if (incomingLogs.length > 0 || (effectiveCleared && (effectiveCleared.all || effectiveCleared.pointLogs))) {
+        const filteredLocal = (state.pointLogs || []).filter((p) => !isBeforeClearCutoff(p && (p.updatedAt || p.createdAt), effectiveCleared.all, effectiveCleared.pointLogs));
+        const filteredRemote = incomingLogs.filter((p) => !isBeforeClearCutoff(p && (p.updatedAt || p.createdAt), effectiveCleared.all, effectiveCleared.pointLogs));
+        state.pointLogs = mergeByIdWithTimestamp(filteredLocal, filteredRemote, 'id');
+      }
+
+      const nowIso = result.serverTime || new Date().toISOString();
+      state.center.cloudVerified = true;
+      state.center.lastSyncAt = nowIso;
+      state.syncMeta = state.syncMeta || {};
+      state.syncMeta.lastServerPullAt = nowIso;
+      state.syncMeta.lastDeltaPullAt = nowIso;
+
+      return {
+        success: true,
+        delta: true,
+        serverTime: nowIso,
+        pulledPoints: incomingLogs.length,
+        authorizedDevices: state.center.authorizedDevices || [],
+        message: 'تمت المزامنة التراكمية الخفيفة بنجاح'
+      };
+    } catch (err) {
+      const msg = String((err && err.message) || err || '');
+      if (/qmh_supervisor_delta_pull|Could not find the function|404/i.test(msg)) {
+        deltaRpcAvailable = false;
+        return await syncSupervisor(state, { pushMaster: false });
+      }
+      throw err;
+    }
   }
 
   let fingerprintRpcAvailable = true;
@@ -586,6 +681,7 @@
     removeLinkedDevice,
     mergeByIdWithTimestamp,
     syncSupervisor,
+    syncSupervisorDelta,
     checkCloudFingerprint,
     sendKeepAlivePing
   };

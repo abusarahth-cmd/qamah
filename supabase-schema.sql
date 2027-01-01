@@ -733,12 +733,98 @@ begin
 end;
 $$;
 
+-- فهارس عالية الأداء للمزامنة التراكمية الخفيفة (Delta Sync) وتجميع النقاط لمدارس الـ 1000+ طالب
+create index if not exists idx_qmh_points_center_updated on public.qmh_point_logs(center_code, updated_at);
+create index if not exists idx_qmh_points_center_date on public.qmh_point_logs(center_code, log_date);
+create index if not exists idx_qmh_points_center_rev_note on public.qmh_point_logs(center_code, note) where note like 'REV:%';
+
 -- ============================================================================
--- دالة 4: دخول المعلم / الموظف / ولي الأمر / المشرف من تطبيق الجوال
+-- دالة 1.5: المزامنة التراكمية الخفيفة للمشرف العام وشاشة التميز (Delta Pull)
+-- تجلب الحركات الجديدة/المعدلة فقط منذ آخر مزامنة (~300 بايت بدلاً من عدة ميجابايت!)
 -- ============================================================================
+create or replace function public.qmh_supervisor_delta_pull(
+  p_center_code text,
+  p_sync_secret text,
+  p_device_id text,
+  p_device_name text default 'جهاز كمبيوتر',
+  p_since timestamptz default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_code text := upper(trim(coalesce(p_center_code, '')));
+  v_secret text := coalesce(p_sync_secret, '');
+  v_secret_hash text := encode(digest(v_secret, 'sha256'), 'hex');
+  v_center record;
+  v_dev_res jsonb;
+  v_now timestamptz := now();
+  v_cutoff timestamptz;
+  v_needs_full boolean := false;
+  v_points_out jsonb;
+begin
+  if v_code = '' or length(v_secret) < 8 then
+    return jsonb_build_object('ok', false, 'error', 'رمز المدرسة أو مفتاح الأمان غير صالح');
+  end if;
+
+  select * into v_center from public.qmh_centers where center_code = v_code;
+  if v_center is null or v_center.sync_secret_hash <> v_secret_hash then
+    return jsonb_build_object('ok', false, 'error', 'مفتاح أمان المدرسة غير مطابق — الوصول مرفوض');
+  end if;
+
+  -- التحقق الفوري من أن الجهاز لا يزال مصرحاً له (لضمان التنفيذ الفوري لقرار تسجيل الخروج من المشرف الأساسي)
+  v_dev_res := public.qmh_register_device_in_meta(v_center.center_meta, p_device_id, p_device_name, false, false);
+  if coalesce((v_dev_res->>'ok')::boolean, false) = false then
+    return v_dev_res;
+  end if;
+
+  if p_since is null then
+    v_needs_full := true;
+    v_points_out := '[]'::jsonb;
+  else
+    v_cutoff := p_since - interval '5 seconds';
+    -- إذا تغيرت البيانات الأساسية (طلاب/معلمون/فصول/إعدادات/مسح شامل) على جهاز آخر، يُطلب سحب كامل لمرة واحدة
+    if v_center.updated_at > p_since then
+      v_needs_full := true;
+    end if;
+
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', id, 'studentId', student_id, 'classId', class_id, 'circleId', class_id, 'date', log_date,
+      'criteriaId', criteria_id, 'criteriaName', criteria_name, 'ruleType', rule_type,
+      'points', points, 'note', note, 'recordedBy', recorded_by, 'recordedByRole', recorded_by_role,
+      'createdAt', created_at, 'updatedAt', updated_at
+    )), '[]'::jsonb) into v_points_out
+    from public.qmh_point_logs
+    where center_code = v_code and updated_at > v_cutoff;
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'delta', true,
+    'needsFullMasterSync', v_needs_full,
+    'serverTime', v_now,
+    'masterUpdatedAt', v_center.updated_at,
+    'clearedAt', coalesce(v_center.center_meta->'clearedAt', '{}'::jsonb),
+    'authorizedDevices', coalesce(v_center.center_meta->'authorizedDevices', '[]'::jsonb),
+    'primaryDeviceId', coalesce(v_center.center_meta->>'primaryDeviceId', ''),
+    'license', v_center.center_meta->'license',
+    'pointLogs', v_points_out
+  );
+end;
+$$;
+
+-- ============================================================================
+-- دالة 4: دخول المعلم / الموظف / ولي الأمر / المشرف من تطبيق الجوال (وضع خفيف موفّر للباقة)
+-- - للمعلم/الموظف: يُرجع المجموع الكلي الجاهز لكل طالب + حركات اليوم الحالي فقط (توفير >95% من 5GB!)
+-- - لولي الأمر: المجموع الكلي لأبنائه فقط مع إمكانية عدم إعادة إرسال الشعار في التحديثات الدورية
+-- ============================================================================
+drop function if exists public.qmh_mobile_login(text, text);
 create or replace function public.qmh_mobile_login(
   p_center_code text,
-  p_pin text
+  p_pin text,
+  p_include_logo boolean default true
 )
 returns jsonb
 language plpgsql
@@ -758,6 +844,8 @@ declare
   v_allowed_students text[];
   v_all_criteria jsonb;
   v_filtered_criteria jsonb;
+  v_riyadh_today text := to_char(now() at time zone 'Asia/Riyadh', 'YYYY-MM-DD');
+  v_meta_out jsonb;
 begin
   select * into v_center from public.qmh_centers where center_code = v_code;
   if v_center is null then
@@ -793,19 +881,23 @@ begin
         and right(regexp_replace(translate(coalesce(s.guardian_phone, ''), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), '[^0-9]', '', 'g'), 9) = v_parent_key;
       v_allowed_students := coalesce(v_allowed_students, array[]::text[]);
 
+      v_meta_out := jsonb_build_object(
+        'name', coalesce(v_center.center_meta->>'name', 'الصعود للقمة'),
+        'organization', coalesce(v_center.center_meta->>'organization', ''),
+        'gender', coalesce(v_center.center_meta->>'gender', 'boys'),
+        'hijriOffset', coalesce((v_center.center_meta->>'hijriOffset')::int, 0)
+      );
+      if p_include_logo then
+        v_meta_out := v_meta_out || jsonb_build_object('logo', coalesce(v_center.center_meta->>'logo', ''));
+      end if;
+
       return jsonb_build_object(
         'ok', true,
         'role', 'parent',
         'parentPhoneKey', v_parent_key,
         'userName', 'ولي الأمر',
         'serverTime', now(),
-        'centerMeta', jsonb_build_object(
-          'name', coalesce(v_center.center_meta->>'name', 'الصعود للقمة'),
-          'organization', coalesce(v_center.center_meta->>'organization', ''),
-          'gender', coalesce(v_center.center_meta->>'gender', 'boys'),
-          'hijriOffset', coalesce((v_center.center_meta->>'hijriOffset')::int, 0),
-          'logo', coalesce(v_center.center_meta->>'logo', '')
-        ),
+        'centerMeta', v_meta_out,
         'students', coalesce((
           select jsonb_agg(jsonb_build_object(
             'id', s.id,
@@ -850,23 +942,51 @@ begin
 
   v_allowed_classes := coalesce(v_allowed_classes, array[]::text[]);
 
+  -- بناء ترويسة خفيفة جداً بدون حسابات أولياء الأمور أو الأكواد أو الشعار المكرر
+  v_meta_out := (v_center.center_meta - 'pin' - 'authorizedDevices' - 'license' - 'pendingJoinCodes' - 'guardianAccounts' - 'parentsMeta')
+                || jsonb_build_object('pointCriteria', v_filtered_criteria);
+  if not p_include_logo then
+    v_meta_out := v_meta_out - 'logo';
+  end if;
+
   return jsonb_build_object(
     'ok', true,
     'role', v_role,
     'jobTitle', v_job_title,
     'userName', v_user_name,
     'serverTime', now(),
-    'centerMeta', ((v_center.center_meta - 'pin' - 'authorizedDevices' - 'license') || jsonb_build_object('pointCriteria', v_filtered_criteria)),
+    'totalsMode', 'server_ready',
+    'centerMeta', v_meta_out,
     'classes', coalesce((
       select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'grade', grade, 'className', class_name))
       from public.qmh_classes
       where center_code = v_code and id = any(v_allowed_classes)
     ), '[]'::jsonb),
     'students', coalesce((
-      select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'grade', grade, 'className', class_name, 'classId', class_id, 'guardianPhone', guardian_phone))
-      from public.qmh_students
-      where center_code = v_code and class_id = any(v_allowed_classes)
+      with active_totals as (
+        select pl.student_id, coalesce(sum(pl.points), 0)::int as total_pts
+        from public.qmh_point_logs pl
+        where pl.center_code = v_code
+          and coalesce(pl.note, '') not like 'REV:%'
+          and not exists (
+            select 1 from public.qmh_point_logs rv
+            where rv.center_code = v_code and rv.note = 'REV:' || pl.id
+          )
+        group by pl.student_id
+      )
+      select jsonb_agg(jsonb_build_object(
+        'id', s.id,
+        'name', s.name,
+        'grade', s.grade,
+        'className', s.class_name,
+        'classId', s.class_id,
+        'totalPoints', coalesce(at.total_pts, 0)
+      ))
+      from public.qmh_students s
+      left join active_totals at on at.student_id = s.id
+      where s.center_code = v_code and s.class_id = any(v_allowed_classes)
     ), '[]'::jsonb),
+    -- للمعلم والموظف: حركات اليوم الحالي فقط (أما المشرف فآخر 7 أيام) لأن المجموع الكلي محسوب وجاهز لكل طالب!
     'pointLogs', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', id, 'studentId', student_id, 'classId', class_id, 'date', log_date,
@@ -875,22 +995,29 @@ begin
         'createdAt', created_at, 'updatedAt', updated_at
       ))
       from public.qmh_point_logs
-      where center_code = v_code and (
-        class_id = any(v_allowed_classes)
-        or student_id in (select id from public.qmh_students where center_code = v_code and class_id = any(v_allowed_classes))
-      )
+      where center_code = v_code
+        and (
+          (v_role <> 'admin' and log_date = v_riyadh_today)
+          or (v_role = 'admin' and log_date >= to_char((now() at time zone 'Asia/Riyadh') - interval '7 days', 'YYYY-MM-DD'))
+        )
+        and (
+          class_id = any(v_allowed_classes)
+          or student_id in (select id from public.qmh_students where center_code = v_code and class_id = any(v_allowed_classes))
+        )
     ), '[]'::jsonb)
   );
 end;
 $$;
 
 -- ============================================================================
--- دالة 5: مزامنة الجوال (رفع تقييمات الموظف/المعلم الأوفلاين + سحب آخر التحديثات)
+-- دالة 5: مزامنة الجوال (رفع تقييمات الموظف/المعلم + سحب التحديثات الخفيفة بدون الشعار)
 -- ============================================================================
+drop function if exists public.qmh_mobile_sync(text, text, jsonb);
 create or replace function public.qmh_mobile_sync(
   p_center_code text,
   p_pin text,
-  p_point_logs jsonb
+  p_point_logs jsonb,
+  p_include_logo boolean default false
 )
 returns jsonb
 language plpgsql
@@ -905,7 +1032,7 @@ declare
   v_riyadh_dow int := extract(dow from (now() at time zone 'Asia/Riyadh'))::int;
   v_role text;
 begin
-  v_login := public.qmh_mobile_login(p_center_code, p_pin);
+  v_login := public.qmh_mobile_login(p_center_code, p_pin, false);
   if coalesce((v_login->>'ok')::boolean, false) = false then
     return v_login;
   end if;
@@ -956,7 +1083,7 @@ begin
     updated_at = excluded.updated_at
   where excluded.updated_at >= public.qmh_point_logs.updated_at;
 
-  return public.qmh_mobile_login(p_center_code, p_pin);
+  return public.qmh_mobile_login(p_center_code, p_pin, p_include_logo);
 end;
 $$;
 
@@ -1019,11 +1146,12 @@ $$;
 
 -- منح صلاحية استدعاء الدوال الآمنة فقط لدور anon
 grant execute on function public.qmh_supervisor_sync(text, text, text, text, jsonb, jsonb, jsonb, jsonb, jsonb, boolean) to anon, authenticated;
+grant execute on function public.qmh_supervisor_delta_pull(text, text, text, text, timestamptz) to anon, authenticated;
 grant execute on function public.qmh_admin_device_login(text, text, text, text) to anon, authenticated;
 grant execute on function public.qmh_create_join_code(text, text, text, text) to anon, authenticated;
 grant execute on function public.qmh_join_with_code(text, text, text, text) to anon, authenticated;
 grant execute on function public.qmh_remove_device(text, text, text, text) to anon, authenticated;
-grant execute on function public.qmh_mobile_login(text, text) to anon, authenticated;
-grant execute on function public.qmh_mobile_sync(text, text, jsonb) to anon, authenticated;
+grant execute on function public.qmh_mobile_login(text, text, boolean) to anon, authenticated;
+grant execute on function public.qmh_mobile_sync(text, text, jsonb, boolean) to anon, authenticated;
 grant execute on function public.qmh_cloud_fingerprint(text) to anon, authenticated;
 grant execute on function public.qmh_cloud_keepalive(text) to anon, authenticated;

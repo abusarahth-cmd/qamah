@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 13 (v13)';
+  const APP_VERSION_LABEL = 'الإصدار 14 (v14)';
   const SESSION_KEY = 'qamah_mobile_session_v1';
   const SAVED_CREDS_KEY = 'qamah_mobile_saved_creds_v1';
   const PENDING_KEY = 'qamah_mobile_pending_v1';
@@ -187,8 +187,8 @@
       if (on) startParams.set('on', on);
       if (genderHint) startParams.set('g', genderHint);
       const fullStartUrl = startParams.toString() ? `${base}?${startParams.toString()}` : window.location.href;
-      const icon512 = new URL('icon.png?v=13', base).href;
-      const icon180 = new URL('apple-touch-icon.png?v=13', base).href;
+      const icon512 = new URL('icon.png?v=14', base).href;
+      const icon180 = new URL('apple-touch-icon.png?v=14', base).href;
       const title = (pn || 'الصعود للقمة').trim();
       const isParent = roleHint === 'parent';
       const manifestObj = {
@@ -654,6 +654,15 @@
   }
 
   function getStudentNetPoints(stId) {
+    const st = session && (session.students || []).find((s) => s && s.id === stId);
+    // في وضع المزامنة الخفيفة (Delta / Server Totals): يُحسب المجموع الكلي على الخادم ويُضاف إليه فقط ما لم يُرفع بعد (pending)
+    if (st && typeof st.totalPoints === 'number' && !isNaN(st.totalPoints)) {
+      const pendingDelta = (pending.pointLogs || []).reduce((sum, p) => {
+        if (!p || p.studentId !== stId) return sum;
+        return sum + (Number(p.points) || 0);
+      }, 0);
+      return Number(st.totalPoints) + pendingDelta;
+    }
     return getActivePointLogs().reduce((sum, p) => sum + (p.studentId === stId ? (Number(p.points) || 0) : 0), 0);
   }
 
@@ -1010,6 +1019,24 @@
     });
   }
 
+  let mobileLogoParamSupported = true;
+
+  async function callMobileRpcSmart(cfg, fnName, baseBody, includeLogo) {
+    if (mobileLogoParamSupported) {
+      try {
+        return await callRpc(cfg.url, cfg.key, fnName, Object.assign({}, baseBody, { p_include_logo: Boolean(includeLogo) }));
+      } catch (err) {
+        const msg = String((err && err.message) || err || '');
+        if (/Could not find the function|404/i.test(msg)) {
+          mobileLogoParamSupported = false;
+        } else {
+          throw err;
+        }
+      }
+    }
+    return await callRpc(cfg.url, cfg.key, fnName, baseBody);
+  }
+
   window.syncMobileNow = async function (showMsg) {
     if (!session) return;
     if (isSyncing) {
@@ -1025,10 +1052,12 @@
 
     const toSend = session.role === 'parent' ? [] : pending.pointLogs.slice();
     const hasOut = session.role !== 'parent' && toSend.length > 0;
+    const prevCachedLogo = (session.centerMeta && session.centerMeta.logo) || '';
+    const needLogo = !prevCachedLogo;
     try {
       const res = hasOut
-        ? await callRpc(cfg.url, cfg.key, 'qmh_mobile_sync', { p_center_code: session.centerCode, p_pin: session.pin, p_point_logs: toSend })
-        : await callRpc(cfg.url, cfg.key, 'qmh_mobile_login', { p_center_code: session.centerCode, p_pin: session.pin });
+        ? await callMobileRpcSmart(cfg, 'qmh_mobile_sync', { p_center_code: session.centerCode, p_pin: session.pin, p_point_logs: toSend }, needLogo)
+        : await callMobileRpcSmart(cfg, 'qmh_mobile_login', { p_center_code: session.centerCode, p_pin: session.pin }, needLogo);
       if (!res || res.ok === false) throw new Error((res && res.error) || 'فشل المزامنة');
 
       if (hasOut) {
@@ -1037,6 +1066,8 @@
       }
 
       if (res.centerMeta) {
+        // الحفاظ على الشعار المحفوظ محلياً عندما لا يُعاد إرساله من الخادم توفيراً لباقة 5GB
+        if (!res.centerMeta.logo && prevCachedLogo) res.centerMeta.logo = prevCachedLogo;
         session.centerMeta = res.centerMeta;
         if (session.role !== 'parent') {
           session.criteria = filterCriteriaForSession(res.centerMeta.pointCriteria || [], session.role, session.jobTitle);
