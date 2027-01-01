@@ -1,6 +1,6 @@
 {
   "name": "qamah",
-  "version": "12.0.0",
+  "version": "13.0.0",
   "description": "برنامج الصعود للقمة — نظام التميز السلوكي والطلابي للمدارس",
   "main": "main.js",
   "repository": {

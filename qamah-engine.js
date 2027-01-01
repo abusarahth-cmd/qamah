@@ -707,7 +707,13 @@
     const accepted = localStorage.getItem(TERMS_KEY) === 'true';
     const termsEl = document.getElementById('terms-screen');
     const lockEl = document.getElementById('lock-screen');
-    if (accepted && termsEl) termsEl.classList.add('hidden');
+    if (accepted) {
+      document.documentElement.classList.add('terms-accepted');
+      if (termsEl) termsEl.classList.add('hidden');
+    } else {
+      document.documentElement.classList.remove('terms-accepted');
+      if (termsEl) termsEl.classList.remove('hidden');
+    }
     if (lockEl) {
       lockEl.classList.remove('hidden');
       const sub = document.getElementById('lock-center-subtitle');
@@ -720,6 +726,7 @@
 
   window.acceptTermsAndProceed = function () {
     localStorage.setItem(TERMS_KEY, 'true');
+    document.documentElement.classList.add('terms-accepted');
     const termsEl = document.getElementById('terms-screen');
     if (termsEl) termsEl.classList.add('hidden');
     const inp = document.getElementById('unlock-pin-input');
@@ -1083,7 +1090,8 @@
   // =========================================================================
   function applyThemeAndHeader() {
     const g = appData.center.gender === 'girls' ? 'girls' : 'boys';
-    document.documentElement.className = g === 'girls' ? 'theme-girls' : 'theme-boys';
+    document.documentElement.classList.toggle('theme-girls', g === 'girls');
+    document.documentElement.classList.toggle('theme-boys', g !== 'girls');
     document.body.classList.toggle('theme-girls', g === 'girls');
     document.body.classList.toggle('theme-boys', g === 'boys');
 
@@ -4056,7 +4064,7 @@
   function renderUpdaterState(st) {
     if (!st) return;
     lastUpdaterState = st;
-    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 12 (v12)';
+    const verLabel = (st.currentVersion && `${st.currentVersion.arabic} (${st.currentVersion.short})`) || 'الإصدار 13 (v13)';
     const sbVer = document.getElementById('sidebar-app-version');
     const sbBtn = document.getElementById('btn-sidebar-version');
     const sbSpin = document.getElementById('sidebar-update-spin-icon');

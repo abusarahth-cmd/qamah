@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 12)</title>
+    <title>الصعود للقمة — نظام التميز الطلابي للمدارس (الإصدار 13)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -17,14 +17,17 @@
     <script>
         (function() {
             try {
+                var cls = 'theme-boys';
                 var raw = localStorage.getItem('qamah_app_data_v1');
                 if (raw) {
                     var parsed = JSON.parse(raw);
                     var g = (parsed && parsed.center && parsed.center.gender) || 'boys';
-                    document.documentElement.className = (g === 'girls' ? 'theme-girls' : 'theme-boys');
-                } else {
-                    document.documentElement.className = 'theme-boys';
+                    cls = (g === 'girls' ? 'theme-girls' : 'theme-boys');
                 }
+                if (localStorage.getItem('qamah_terms_accepted_v1') === 'true') {
+                    cls += ' terms-accepted';
+                }
+                document.documentElement.className = cls;
             } catch(e) {
                 document.documentElement.className = 'theme-boys';
             }
@@ -84,7 +87,7 @@
             display: flex; align-items: center; justify-content: center;
             padding: 1.5rem; color: #fff; overflow-y: auto;
         }
-        #terms-screen.hidden, #lock-screen.hidden { display: none !important; }
+        #terms-screen.hidden, #lock-screen.hidden, html.terms-accepted #terms-screen { display: none !important; }
         .terms-card {
             background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(18px);
             padding: 2.2rem; border-radius: 1.4rem;
@@ -694,12 +697,12 @@
     <!-- ========================================================== -->
     <!-- شاشة اتفاقية الاستخدام لأول مرة                             -->
     <!-- ========================================================== -->
-    <div id="terms-screen">
+    <div id="terms-screen" class="hidden">
         <div class="terms-card">
             <div style="text-align:center;">
                 <img src="icon.png" alt="الصعود للقمة" style="width:78px;height:78px;border-radius:18px;border:2px solid #fbbf24;margin-bottom:0.75rem;box-shadow:0 6px 20px rgba(251,191,36,0.35);">
                 <h1 style="font-size:1.6rem;font-weight:900;color:#fff;">مرحباً بك في برنامج الصعود للقمة</h1>
-                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 12</p>
+                <p style="color:#fde68a;font-size:0.95rem;font-weight:700;margin-top:0.25rem;">نظام التميز السلوكي والطلابي التفاعلي للمدارس — الإصدار 13</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -732,7 +735,7 @@
     <!-- ========================================================== -->
     <!-- شاشة الدخول (المشرف العام / ربط جهاز إضافي / معلم وموظف)  -->
     <!-- ========================================================== -->
-    <div id="lock-screen" class="hidden">
+    <div id="lock-screen">
         <div class="lock-box">
             <div class="lock-logo-ring"><img id="lock-logo-img" src="icon.png" alt="الشعار"></div>
             <h1 style="font-size:1.55rem;font-weight:900;">الصعود للقمة</h1>
@@ -843,7 +846,7 @@
         <div class="sidebar-footer">
             <button type="button" id="btn-sidebar-version" class="sidebar-version-btn" onclick="handleSidebarVersionClick()" title="اضغط للتحقق من التحديثات الجديدة الآن">
                 <i id="sidebar-version-icon" class="fas fa-code-branch" style="color:#fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 12 (v12)</span>
+                <span id="sidebar-app-version">الإصدار 13 (v13)</span>
             </button>
             <button type="button" id="btn-sidebar-update-check" onclick="handleSidebarVersionClick()" title="التحقق من وجود تحديثات جديدة" style="background:rgba(255,255,255,0.14);color:#fff;border:1px solid rgba(251,191,36,0.45);border-radius:6px;padding:3px 8px;font-size:0.74rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
                 <i id="sidebar-update-spin-icon" class="fas fa-sync-alt"></i> <span id="sidebar-update-btn-label">تحديث</span>
@@ -1444,7 +1447,7 @@
                                     <button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick(document.getElementById('set-center-code-display').innerText, 'تم نسخ رمز المدرسة')">نسخ</button>
                                 </div>
                             </div>
-                            <div class="form-group" style="margin-bottom:0.65rem;">
+                            <div class="form-group" style="display:none !important;" aria-hidden="true">
                                 <label><i class="fas fa-lock" style="color:#64748b;"></i> رابط تطبيق الجوال (PWA) <span style="font-size:0.74rem;color:#64748b;">(ثابت ولا يُعدّل)</span>:</label>
                                 <input type="text" id="set-mobile-url" class="form-control" dir="ltr" value="https://abusarahth-cmd.github.io/qamah/" disabled readonly style="background:#f1f5f9;color:#475569;cursor:not-allowed;font-weight:700;">
                             </div>
@@ -1615,9 +1618,9 @@
                     <div class="card" style="border-right:4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color:#0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 12 (v12)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 13 (v13)</span>
                         </div>
-                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 12 (v12)</div>
+                        <div id="updater-settings-status" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.6rem;padding:0.7rem 0.9rem;margin-bottom:0.8rem;font-size:0.85rem;font-weight:700;">الإصدار المثبّت حالياً: الإصدار 13 (v13)</div>
                         <div id="updater-settings-progress-wrap" style="display:none;margin-bottom:0.8rem;">
                             <div style="display:flex;justify-content:space-between;font-size:0.8rem;font-weight:700;color:#0369a1;margin-bottom:0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -2156,13 +2159,6 @@
                 <div id="cloud-guide-printable-content">
                     <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.85rem;padding:0.9rem 1.05rem;margin-bottom:0.95rem;color:#1e3a8a;font-weight:700;">
                         لضمان استقرار عمل برنامج <strong>الصعود للقمة</strong> وعدم تزاحم المدارس على سحابة واحدة، تقوم كل مدرسة بإنشاء <strong>سحابة خاصة مجانية مستقلة على منصة Supabase</strong> في 6 خطوات واضحة (تستغرق نحو 5 دقائق لمرة واحدة فقط).
-                    </div>
-
-                    <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:0.85rem;padding:0.8rem 1rem;margin-bottom:0.95rem;color:#78350f;">
-                        <h4 style="font-size:0.92rem;font-weight:900;color:#92400e;margin-bottom:0.3rem;"><i class="fas fa-lock" style="color:#d97706;"></i> تنبيه مهم عن خانة «رابط تطبيق الجوال (PWA)»</h4>
-                        <p style="font-weight:700;font-size:0.83rem;margin:0;">
-                            خانة رابط تطبيق الجوال (<strong dir="ltr">https://abusarahth-cmd.github.io/qamah/</strong>) <strong>ثابتة ومقفلة ولا تُغيّر أبداً</strong>؛ لأن تطبيق الجوال يقرأ تلقائياً رابط ومفتاح سحابتكم الخاصة من الرابط أو الباركود الذي يرسله المشرف للمعلمين والمنسوبين وأولياء الأمور.
-                        </p>
                     </div>
 
                     <h4 style="font-size:0.95rem;font-weight:900;color:var(--secondary);margin-bottom:0.5rem;"><i class="fas fa-list-ol" style="color:var(--primary);"></i> الخطوات التفصيلية من البداية حتى التفعيل:</h4>
